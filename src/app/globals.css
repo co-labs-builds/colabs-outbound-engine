@@ -42,10 +42,10 @@ body { font-feature-settings: "cv11", "ss01", "tnum"; -webkit-font-smoothing: an
 .scroll-thin::-webkit-scrollbar-track { background: transparent; }
 
 
-/* Ensemble mark, drawn as a mask so it takes the theme's ink color */
+/* co.labs icon, drawn as a mask so it takes the theme's ink color */
 .ensemble-mark {
-  -webkit-mask: url("/ensemble-mark.svg") center / contain no-repeat;
-  mask: url("/ensemble-mark.svg") center / contain no-repeat;
+  -webkit-mask: url("/colabs-icon.svg") center / contain no-repeat;
+  mask: url("/colabs-icon.svg") center / contain no-repeat;
 }
 /* Preloader: the mark breathing over a loading bar */
 .ensemble-float { animation: ensemble-float 1.6s ease-in-out infinite; }

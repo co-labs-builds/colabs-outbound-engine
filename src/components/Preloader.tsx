@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 /**
- * First-load preloader: the Ensemble mark over a thin loading bar.
+ * First-load preloader: the co.labs icon over a thin loading bar.
  * Rendered on the server so it covers the page from the first paint, then
  * fades out once the page has loaded (and has been shown long enough to read).
  */
@@ -41,7 +41,7 @@ export default function Preloader() {
       className={`fixed inset-0 z-[100] flex items-center justify-center bg-bg transition-opacity duration-300 ${done ? "pointer-events-none opacity-0 delay-200" : "opacity-100"}`}
     >
       <div className="flex w-[112px] flex-col items-center gap-6">
-        <div className="ensemble-mark ensemble-float h-[36px] w-[70px] bg-ink" />
+        <div className="ensemble-mark ensemble-float h-[40px] w-[35px] bg-ink" />
         <div className="h-px w-full overflow-hidden rounded-full bg-line">
           <div className={`h-full bg-ink ${done ? "w-full transition-[width] duration-200" : "ensemble-bar"}`} />
         </div>
