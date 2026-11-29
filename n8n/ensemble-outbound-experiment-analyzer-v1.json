@@ -1,0 +1,530 @@
+{
+  "name": "Ensemble · Outbound Experiment Analyzer v1",
+  "nodes": [
+    {
+      "id": "7a0ada26-b242-4116-8540-78fb01a49cf9",
+      "name": "Daily 7:30 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 7 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c3516b9c-fa14-4b94-ac1c-4b6b03ae7819",
+      "name": "On-demand Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        220
+      ],
+      "webhookId": "940412fb-03b5-460f-864f-6cccb62f714b",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ensemble/analyze-experiments",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "d6d0125f-fb97-472a-b025-26ea0f935e81",
+      "name": "Run Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        110
+      ],
+      "parameters": {
+        "jsCode": "// Normalize both triggers into one run context.\nconst first = $input.first()?.json ?? {};\nconst body = first.body ?? {};\nreturn [{\n  json: {\n    run_id: 'run_' + Date.now().toString(36),\n    trigger: first.headers ? 'webhook' : 'schedule',\n    started_at: new Date().toISOString(),\n    webhook_rows: Array.isArray(body.rows) ? body.rows : [],\n    batch_cap: Number(body.batch_cap ?? 100),\n  },\n}];"
+      }
+    },
+    {
+      "id": "78471472-fce6-4a26-a0e9-4e2c5c41b7da",
+      "name": "Pull Raw Inbox",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        110
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets · Ensemble"
+        }
+      },
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_EXPERIMENT_HUB_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "raw_inbox"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "eadcddd4-6870-4f22-9609-44be76005750",
+      "name": "Load Processed Keys",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        110
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ensemble_reservoir"
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "9a16a184-253b-42e8-984b-8ece29df581e",
+      "name": "Normalize + Dedupe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        110
+      ],
+      "parameters": {
+        "jsCode": "// TYPE-SAFE NORMALIZATION + DEDUPE GATE\n// Every ID becomes a trimmed string, URLs collapse to canonical keys,\n// raw HTML is stripped below 2,500 chars, already-processed rows are dropped.\nconst ctx = $('Run Context').first().json;\nconst BATCH_CAP = Math.min(ctx.batch_cap || 100, 100);\nconst CLEAN_CAP = 2500;\n\nconst safeId = (v) => {\n  if (v === null || v === undefined) return '';\n  if (typeof v === 'number') return Number.isFinite(v) ? String(Math.trunc(v)) : '';\n  return String(v).trim().replace(/\\.0+$/, '');\n};\nconst linkedinSlug = (u) => {\n  const s = safeId(u).toLowerCase();\n  const m = s.match(/linkedin\\.com\\/(?:in|pub)\\/([^/?#\\s]+)/);\n  let slug = m ? m[1] : s;\n  try { slug = decodeURIComponent(slug); } catch (e) {}\n  return slug.replace(/\\/+$/, '').replace(/[^a-z0-9-]/g, '');\n};\nconst rootDomain = (v) => {\n  let s = safeId(v).toLowerCase();\n  if (!s) return '';\n  if (s.includes('@') && !s.includes('/')) s = s.split('@')[1];\n  s = s.replace(/^[a-z]+:\\/\\//, '').replace(/^www\\d?\\./, '').split(/[/?#:]/)[0];\n  const p = s.split('.').filter(Boolean);\n  if (p.length > 2 && /^(co|com|org|net)$/.test(p[p.length - 2]) && p[p.length - 1].length === 2) return p.slice(-3).join('.');\n  return p.slice(-2).join('.');\n};\nconst fnv1a = (str) => {\n  let h = 0x811c9dc5;\n  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }\n  return (h >>> 0).toString(16).padStart(8, '0');\n};\nconst stripHtml = (raw) => String(raw ?? '')\n  .replace(/<!--[\\s\\S]*?-->/g, ' ')\n  .replace(/<(script|style|noscript|svg|iframe|head|nav|header|footer|aside|form)[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ')\n  .replace(/<\\/?(p|div|li|ul|ol|h[1-6]|br|section|article)[^>]*>/gi, '\\n')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;|&amp;|&[a-z#0-9]+;/gi, ' ')\n  .replace(/equal opportunity employer[^.]*\\.|reasonable accommodation[^.]*\\.|e-?verify[^.]*\\.|apply now|save job|share this job|privacy policy|terms of (use|service)/gi, ' ')\n  .split(/\\n+/).map((l) => l.replace(/\\s+/g, ' ').trim()).filter((l) => l.length > 2)\n  .filter((l, i, a) => a.indexOf(l) === i)\n  .join('\\n').slice(0, CLEAN_CAP);\n\n// Keys already in the reservoir (Data Table) — cast to string so 123 === '123'.\nconst processed = new Set(\n  $('Load Processed Keys').all().map((i) => safeId(i.json.company_contact_hash)).filter(Boolean)\n);\n\nconst sheetRows = $('Pull Raw Inbox').all().map((i) => i.json).filter((r) => Object.keys(r).length);\nconst incoming = [...ctx.webhook_rows, ...sheetRows];\n\nconst seenThisRun = new Set();\nconst out = [];\nlet dupes = 0;\nfor (const r of incoming) {\n  const linkedin_slug = linkedinSlug(r.linkedin_url);\n  const root_domain = rootDomain(r.domain || r.website || r.email);\n  const hubspot_contact_id = safeId(r.hubspot_contact_id ?? r.hs_object_id);\n  const person = (safeId(r.first_name) + ' ' + safeId(r.last_name)).toLowerCase().replace(/\\s+/g, ' ').trim();\n  const company_contact_hash = fnv1a(root_domain + '|' + (linkedin_slug || person));\n  const reply_text = safeId(r.reply_text);\n  // Replies are always re-processed (post-send); pre-send rows dedupe on canonical key.\n  const key = reply_text ? company_contact_hash + ':' + fnv1a(reply_text) : company_contact_hash;\n  if (processed.has(key) || seenThisRun.has(key)) { dupes++; continue; }\n  seenThisRun.add(key);\n  out.push({ json: {\n    run_id: ctx.run_id,\n    dedupe_key: key,\n    company_contact_hash,\n    linkedin_slug,\n    root_domain,\n    hubspot_contact_id,\n    attio_record_id: safeId(r.attio_record_id),\n    first_name: safeId(r.first_name),\n    company: safeId(r.company),\n    title: safeId(r.title),\n    icp_segment: safeId(r.icp_segment),\n    experiment_id: safeId(r.experiment_id),\n    message_variant: safeId(r.message_variant),\n    sent_at: safeId(r.sent_at),\n    meeting_booked: String(r.meeting_booked).toLowerCase() === 'true',\n    job_post_clean: stripHtml(r.job_post_html || r.job_post_text),\n    reply_text,\n    dedupe_catches_this_run: 0,\n  }});\n  if (out.length >= BATCH_CAP) break;\n}\nif (out.length) out[0].json.dedupe_catches_this_run = dupes;\nreturn out;"
+      }
+    },
+    {
+      "id": "b8eed19d-9d7a-4bf0-98a7-12044c271dd4",
+      "name": "AI Synthesis + Reply Classifier",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1200,
+        110
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ JSON.stringify({\n  company: $json.company,\n  first_name: $json.first_name,\n  title: $json.title,\n  icp_segment: $json.icp_segment,\n  message_variant: $json.message_variant,\n  job_post_clean: $json.job_post_clean,\n  reply_text: $json.reply_text\n}) }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a pre-send research and post-send triage engine for outbound to PE/VC-backed companies.\n\nReturn ONLY JSON that matches the schema. Use ONLY facts present in job_post_clean, title, company and reply_text. Never invent metrics, tools, customers or events. If evidence is thin, set research_confidence to \"low\" and keep the opener generic but honest.\n\nPRE-SEND (when job_post_clean is present):\n- extracted_stack: tools explicitly named in the post (Clay, HubSpot, Salesforce, n8n, Snowflake, Attio, etc.).\n- workflow_gap: one concrete operational gap the post implies, in under 12 words.\n- personalization_hook: the single most specific evidence phrase you are anchoring on.\n- recommended_opening: 25-55 words, peer-to-peer, plain English, exactly ONE question, ends with that question.\n  BANNED (never use): \"saw\", \"curious\", \"quick\", \"quick note\", \"pick your brain\", \"game changer\", \"hope this finds you\", \"reaching out\", \"touch base\", \"circle back\", \"synergy\", \"I noticed\", \"just wanted\", \"leverage\", \"revolutionize\", exclamation marks, calendar asks, flattery.\n  The opener must name at least one tool from extracted_stack or quote the hook.\n\nPOST-SEND (when reply_text is present):\n- reply_classification: one of positive_meeting | interested_send_workflows | objection_have_agency | objection_timing | referral_redirect | not_interested | auto_reply.\n- objection_theme: the reason in under 8 words (\"Incumbent agency\", \"Q1 after fundraise\", \"Wants proof first\").\nIf a field does not apply, return an empty string or empty array for it.",
+          "maxIterations": 3,
+          "batching": {
+            "batchSize": 5,
+            "delayBetweenBatches": 500
+          }
+        }
+      }
+    },
+    {
+      "id": "c7d9d9d7-f744-4142-80ee-d41fdfa984e6",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1140,
+        340
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_ME",
+          "name": "OpenAI · Ensemble"
+        }
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 600
+        }
+      }
+    },
+    {
+      "id": "df88dfc0-2c54-4fd9-a096-727f77311514",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1300,
+        340
+      ],
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"extracted_stack\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      }\n    },\n    \"workflow_gap\": {\n      \"type\": \"string\"\n    },\n    \"personalization_hook\": {\n      \"type\": \"string\"\n    },\n    \"recommended_opening\": {\n      \"type\": \"string\"\n    },\n    \"reply_classification\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"\",\n        \"positive_meeting\",\n        \"interested_send_workflows\",\n        \"objection_have_agency\",\n        \"objection_timing\",\n        \"referral_redirect\",\n        \"not_interested\",\n        \"auto_reply\"\n      ]\n    },\n    \"objection_theme\": {\n      \"type\": \"string\"\n    },\n    \"research_confidence\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"high\",\n        \"medium\",\n        \"low\"\n      ]\n    }\n  },\n  \"required\": [\n    \"extracted_stack\",\n    \"workflow_gap\",\n    \"personalization_hook\",\n    \"recommended_opening\",\n    \"reply_classification\",\n    \"objection_theme\",\n    \"research_confidence\"\n  ],\n  \"additionalProperties\": false\n}"
+      }
+    },
+    {
+      "id": "d72a872b-dcad-4daa-948f-0fa0de6782c8",
+      "name": "Guardrail Lint",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        110
+      ],
+      "parameters": {
+        "jsCode": "// GUARDRAIL LINTER — runs on every AI output before anything is persisted.\nconst BANNED = [/\\bsaw\\b/i, /\\bcurious\\b/i, /\\bquick(ly)?\\b/i, /pick your brain/i, /game[- ]?changer/i, /hope (this|you).{0,20}(finds you|well)/i, /reaching out/i, /touch base/i, /circle back/i, /synerg(y|ies)/i, /\\bi noticed\\b/i, /just wanted/i, /leverag(e|ing)/i, /revolutioni[sz]e/i, /!/];\nconst NEXT = {\n  positive_meeting: 'book_meeting_and_create_deal',\n  interested_send_workflows: 'send_workflow_loom_then_followup_48h',\n  referral_redirect: 'enroll_referred_contact_with_warm_intro',\n  objection_have_agency: 'nurture_90d_with_agency_vs_embedded_proof',\n  objection_timing: 'snooze_until_stated_window',\n  not_interested: 'suppress_and_close_sequence',\n  auto_reply: 'pause_and_resume_after_return_date',\n};\nconst src = $('Normalize + Dedupe').all();\nreturn $input.all().map((item, i) => {\n  const base = src[i]?.json ?? {};\n  const ai = item.json.output ?? {};\n  const opener = String(ai.recommended_opening ?? '');\n  const words = (opener.match(/[A-Za-z0-9$%'+-]+/g) ?? []).length;\n  const questions = (opener.match(/\\?/g) ?? []).length;\n  const hits = BANNED.filter((re) => re.test(opener)).map((re) => re.source);\n  const stack = Array.isArray(ai.extracted_stack) ? ai.extracted_stack : [];\n  const grounded = !opener || stack.some((t) => opener.toLowerCase().includes(String(t).toLowerCase())) || (ai.personalization_hook && opener.toLowerCase().includes(String(ai.personalization_hook).toLowerCase().slice(0, 18)));\n  const lint_pass = !opener || (hits.length === 0 && words >= 25 && words <= 75 && questions === 1 && grounded);\n  const cls = ai.reply_classification || '';\n  return { json: {\n    ...base,\n    job_post_clean: undefined,\n    extracted_stack: stack.join(', '),\n    workflow_gap: ai.workflow_gap ?? '',\n    personalization_hook: ai.personalization_hook ?? '',\n    recommended_opening: lint_pass ? opener : '',\n    rejected_opening: lint_pass ? '' : opener,\n    lint_pass,\n    lint_issues: [hits.length ? 'banned:' + hits.length : '', words > 75 ? 'over_75w' : '', words && words < 25 ? 'under_25w' : '', opener && questions !== 1 ? 'questions:' + questions : '', grounded ? '' : 'ungrounded'].filter(Boolean).join('|'),\n    opener_word_count: words,\n    reply_classification: cls,\n    objection_theme: ai.objection_theme ?? '',\n    next_action: cls ? NEXT[cls] : (lint_pass ? 'queue_for_send' : 'regenerate_or_manual_review'),\n    research_confidence: ai.research_confidence ?? 'low',\n    processed_at: new Date().toISOString(),\n  }};\n});"
+      }
+    },
+    {
+      "id": "d93bb717-bbd9-41cd-9840-a5dd428ea205",
+      "name": "Experiment Hub · Enriched Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        -120
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets · Ensemble"
+        }
+      },
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_EXPERIMENT_HUB_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "enriched_rows"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "dedupe_key"
+          ],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "aa735af1-14be-43c5-8062-74b1ce7e7883",
+      "name": "Reservoir · Upsert Rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        40
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ensemble_reservoir"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "dedupe_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.dedupe_key }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6f0cab7f-cf18-423c-b34d-d54a2e11bbed",
+      "name": "Build Experiment Rollup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// EXPERIMENT ROLLUP — Variant x ICP, raw reply rate vs. meeting conversion.\nconst rows = $input.all().map((i) => i.json);\nconst groups = {};\nfor (const r of rows) {\n  const k = (r.experiment_id || 'unknown') + '|' + (r.message_variant || '') + '|' + (r.icp_segment || '');\n  groups[k] ??= { experiment_id: r.experiment_id, message_variant: r.message_variant, icp_segment: r.icp_segment, sent: 0, replies: 0, positive: 0, meetings: 0, lint_failures: 0, dedupe_catches: 0 };\n  const g = groups[k];\n  g.sent += r.sent_at ? 1 : 0;\n  g.replies += r.reply_classification && r.reply_classification !== 'auto_reply' ? 1 : 0;\n  g.positive += ['positive_meeting', 'interested_send_workflows', 'referral_redirect'].includes(r.reply_classification) ? 1 : 0;\n  g.meetings += r.meeting_booked ? 1 : 0;\n  g.lint_failures += r.lint_pass ? 0 : 1;\n  g.dedupe_catches += Number(r.dedupe_catches_this_run || 0);\n}\nconst pct = (n, d) => (d ? +(100 * n / d).toFixed(2) : 0);\nreturn Object.values(groups).map((g) => {\n  const reply_rate = pct(g.replies, g.sent);\n  const meeting_rate = pct(g.meetings, g.sent);\n  const verdict = meeting_rate >= 1.5 ? 'SCALE: High Booking Conv.'\n    : reply_rate >= 7.5 && meeting_rate < 1 ? 'TRAP: High Replies / Low Meetings'\n    : g.lint_failures > 0 ? 'KILL: Cliché Opener Decay'\n    : 'ITERATE: Hold & Retest';\n  return { json: { ...g, reply_rate, positive_rate: pct(g.positive, g.replies), meeting_rate, verdict, rolled_up_at: new Date().toISOString() } };\n});"
+      }
+    },
+    {
+      "id": "59bc98d4-e52f-4d74-b137-5cafe6cbf383",
+      "name": "Experiment Hub · Rollups",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2020,
+        200
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets · Ensemble"
+        }
+      },
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_EXPERIMENT_HUB_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "experiment_rollups"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "experiment_id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3ddcd14f-5373-4906-bdad-0cf5aa365984",
+      "name": "Build CRM Patch Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        360
+      ],
+      "parameters": {
+        "jsCode": "// CRM PATCH PAYLOAD — only rows that carry a reply classification.\nreturn $input.all()\n  .filter((i) => i.json.reply_classification && i.json.hubspot_contact_id)\n  .map((i) => {\n    const r = i.json;\n    const winning_angle = /v4|case/i.test(r.message_variant) ? 'case_study_proof' : /v2|scrape/i.test(r.message_variant) ? 'hiring_signal_stack' : /v3|peer/i.test(r.message_variant) ? 'peer_question' : 'static_pitch';\n    return { json: {\n      hubspot_contact_id: String(r.hubspot_contact_id),\n      hubspot_body: { properties: {\n        ensemble_last_reply_intent: r.reply_classification,\n        ensemble_objection_theme: r.objection_theme,\n        ensemble_winning_angle: winning_angle,\n        ensemble_next_action: r.next_action,\n        ensemble_experiment_id: r.experiment_id,\n        ensemble_canonical_key: r.company_contact_hash,\n      } },\n      attio_body: { data: { values: {\n        linkedin: r.linkedin_slug ? 'https://www.linkedin.com/in/' + r.linkedin_slug : undefined,\n        ensemble_last_reply_intent: [{ option: r.reply_classification }],\n        ensemble_winning_angle: [{ option: winning_angle }],\n        ensemble_next_action: r.next_action,\n      } } },\n    } };\n  });"
+      }
+    },
+    {
+      "id": "a3b3ee3a-c40c-423f-8d5e-690caf240dc7",
+      "name": "HubSpot · PATCH Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2020,
+        360
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "REPLACE_ME",
+          "name": "HubSpot · Ensemble private app"
+        }
+      },
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.hubapi.com/crm/v3/objects/contacts/{{ $json.hubspot_contact_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.hubspot_body) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 10,
+              "batchInterval": 1000
+            }
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 7:30 AM": {
+      "main": [
+        [
+          {
+            "node": "Run Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On-demand Webhook": {
+      "main": [
+        [
+          {
+            "node": "Run Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Context": {
+      "main": [
+        [
+          {
+            "node": "Pull Raw Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pull Raw Inbox": {
+      "main": [
+        [
+          {
+            "node": "Load Processed Keys",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Processed Keys": {
+      "main": [
+        [
+          {
+            "node": "Normalize + Dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize + Dedupe": {
+      "main": [
+        [
+          {
+            "node": "AI Synthesis + Reply Classifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Synthesis + Reply Classifier": {
+      "main": [
+        [
+          {
+            "node": "Guardrail Lint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Synthesis + Reply Classifier",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Synthesis + Reply Classifier",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardrail Lint": {
+      "main": [
+        [
+          {
+            "node": "Experiment Hub · Enriched Rows",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Reservoir · Upsert Rows",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Experiment Rollup",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build CRM Patch Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Experiment Rollup": {
+      "main": [
+        [
+          {
+            "node": "Experiment Hub · Rollups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build CRM Patch Payload": {
+      "main": [
+        [
+          {
+            "node": "HubSpot · PATCH Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Paper (light) */
+:root {
+  --bg: 246 244 239;
+  --panel: 255 255 252;
+  --sunk: 238 235 228;
+  --line: 222 218 208;
+  --ink: 24 24 22;
+  --dim: 96 94 88;
+  --faint: 150 147 139;
+  --accent: 37 99 235;
+  --good: 22 128 82;
+  --warn: 176 110 12;
+  --bad: 196 48 48;
+  color-scheme: light;
+}
+
+/* Ink (dark) */
+.dark {
+  --bg: 12 12 13;
+  --panel: 20 20 22;
+  --sunk: 15 15 17;
+  --line: 40 40 44;
+  --ink: 236 235 231;
+  --dim: 160 158 152;
+  --faint: 104 103 99;
+  --accent: 110 155 255;
+  --good: 74 200 140;
+  --warn: 236 170 70;
+  --bad: 240 100 100;
+  color-scheme: dark;
+}
+
+html, body { background: rgb(var(--bg)); color: rgb(var(--ink)); }
+body { font-feature-settings: "cv11", "ss01", "tnum"; -webkit-font-smoothing: antialiased; }
+
+.scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: rgb(var(--line)); border-radius: 8px; }
+.scroll-thin::-webkit-scrollbar-track { background: transparent; }
+
+
+/* Ensemble mark, drawn as a mask so it takes the theme's ink color */
+.ensemble-mark {
+  -webkit-mask: url("/ensemble-mark.svg") center / contain no-repeat;
+  mask: url("/ensemble-mark.svg") center / contain no-repeat;
+}
+/* Preloader: the mark breathing over a loading bar */
+.ensemble-float { animation: ensemble-float 1.6s ease-in-out infinite; }
+@keyframes ensemble-float {
+  0%, 100% { transform: translateY(0); opacity: 1; }
+  50% { transform: translateY(-4px); opacity: 0.7; }
+}
+.ensemble-bar { width: 0; animation: ensemble-load 1.3s cubic-bezier(0.2, 0.7, 0.3, 1) forwards; }
+@keyframes ensemble-load { to { width: 88%; } }
+@media (prefers-reduced-motion: reduce) {
+  .ensemble-float { animation: none; }
+  .ensemble-bar { animation-duration: 0.01s; }
+}
