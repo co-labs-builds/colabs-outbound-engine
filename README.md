@@ -32,7 +32,7 @@ Everything your team does on a prospect lands in one table (`ensemble_touches`).
 | LinkedIn connection sent / accepted, message sent, reply, profile view | HeyReach webhook, Lemlist (webhook or Composio pull), Unipile webhook |
 | WhatsApp message sent / reply | Unipile webhook |
 | Website visits | RB2B / Claydar → `POST /api/events/site_visit` |
-| Booked / rescheduled / cancelled / no-show | Cal.com webhook (or Composio pull) |
+| Booked / rescheduled / cancelled / no-show, and the booker's phone | Cal.com webhook (or Composio pull) |
 | Showed up + call transcript | Fathom, Fireflies (webhook or Composio trigger), Cal Video recordings |
 
 **Setup**
@@ -48,6 +48,7 @@ Everything your team does on a prospect lands in one table (`ensemble_touches`).
 **How people are matched.** Every event's identifiers are normalized: email lowercased, the LinkedIn slug pulled from any URL format, phone numbers converted to E.164 (`+447700900123`). Any record that carries two identifiers links them, and links chain. So an enrichment row with email + phone, a HeyReach event with email + LinkedIn, and a WhatsApp thread with only a phone all land on one person. LinkedIn also matches on the internal member id (`ACoAA…`) that Unipile reports, and Unipile's accepted-invite events carry both the member id and the public slug, which links them. Events with no personal identifier roll up to the company domain. Names are never used for matching.
 
 - Bare national phone numbers get a country code only when `ENSEMBLE_DEFAULT_COUNTRY_CODE` is set (for example `1`). Otherwise they are dropped rather than guessed.
+- Cal.com bookings carry the booker's phone when the form asks for it: the built-in attendee phone field, the "attendee phone" location, or any custom field named like phone, mobile or WhatsApp. That is how a lead who started on WhatsApp joins their existing history when they book with their email. The organizer's own number is never used.
 - `POST /api/events/<type>` accepts `phone` (or `phone_number`, `mobile`, `whatsapp`) next to email and LinkedIn, so an enrichment or CRM export can supply the links.
 
 **Unipile (LinkedIn + WhatsApp).** Create two webhooks with `POST /api/v1/webhooks`: `source: "messaging"` and `source: "users"`, both with the Unipile URL from the Connect tab as `request_url`. Unipile doesn't sign webhooks, so the `?key=` in the URL (or an `x-ensemble-key` entry in the webhook's `headers`) is the authentication. `message_received` covers sent and received messages. Direction comes from comparing the sender with the connected account (`account_info.user_id`); if your sent messages show up as replies, list your own provider ids in `UNIPILE_SELF_IDS`. Group chats are skipped. Accepted invites (`new_relation`) can arrive up to about 8 hours late. The WhatsApp path follows the ids Unipile uses (`447700900123@s.whatsapp.net`) but hasn't been run against a live account.

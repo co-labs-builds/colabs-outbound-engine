@@ -98,6 +98,26 @@ export function verifyCalcom(raw: string, req: Request) {
   return safeEq(got, createHmac("sha256", secret).update(raw).digest("hex"));
 }
 
+/**
+ * The booker's phone from a Cal.com booking: the attendee's phoneNumber, the
+ * built-in attendeePhoneNumber field, the "attendee phone" location, or a custom
+ * field whose name says phone / mobile / WhatsApp. Only the booker fills the form,
+ * so guests never get it. The organizer's own number (userPhone) is never used.
+ */
+function calBookerPhone(attendee: J | undefined, responses: J | undefined): string {
+  const val = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" && typeof (v as J).value === "string" ? (v as J).value : "");
+  if (attendee?.phoneNumber) return String(attendee.phoneNumber);
+  const r: J = responses ?? {};
+  if (val(r.attendeePhoneNumber)) return val(r.attendeePhoneNumber);
+  const loc: J | undefined = r.location?.value && typeof r.location.value === "object" ? r.location.value : r.location;
+  if (loc && loc.value === "phone" && loc.optionValue) return String(loc.optionValue);
+  for (const [k, v] of Object.entries(r)) {
+    const x = val(v);
+    if (/phone|mobile|whats\s?app|cell/i.test(k) && x.replace(/\D/g, "").length >= 7) return x;
+  }
+  return "";
+}
+
 export async function calcom(body: J, selfDomains: string[]): Promise<AdapterResult> {
   const trigger = String(body.triggerEvent ?? "");
   const p: J = body.payload ?? body; // MEETING_* events arrive flat
@@ -105,9 +125,13 @@ export async function calcom(body: J, selfDomains: string[]): Promise<AdapterRes
   const ours = (e?: string) => Boolean(e && selfDomains.some((d) => e.toLowerCase().endsWith("@" + d)));
   const guests: J[] = (p.attendees ?? p.guests ?? []).filter((a: J) => a?.email && !ours(a.email));
   const answers = Object.fromEntries(Object.entries(p.responses ?? {}).map(([k, v]) => [k, (v as J)?.value]));
+  const bookerEmail = String((p.responses?.email as J)?.value ?? p.responses?.email ?? "").toLowerCase();
+  const booker = guests.find((a) => String(a.email).toLowerCase() === bookerEmail) ?? guests[0];
+  const bookerPhone = calBookerPhone(booker, p.responses);
   const per = (type: TouchInput["type"], who: J[], extra: Partial<TouchInput> = {}) =>
     who.map((a) =>
-      makeTouch({ type, source: "calcom", email: a.email, name: a.name, external_id: uid, occurred_at: body.createdAt ?? p.startTime, meta: { start_time: p.startTime, event_type: p.type ?? p.eventTitle, title: p.title, answers }, ...extra }),
+      // Extra guests get their own id; the booker keeps the bare uid so bookings stored before this dedupe as before.
+      makeTouch({ type, source: "calcom", email: a.email, name: a.name, phone: a === booker ? bookerPhone : a.phoneNumber, external_id: a === booker ? uid : `${uid}-${String(a.email).toLowerCase()}`, occurred_at: body.createdAt ?? p.startTime, meta: { start_time: p.startTime, event_type: p.type ?? p.eventTitle, title: p.title, answers }, ...extra }),
     );
 
   switch (trigger) {
@@ -377,7 +401,8 @@ export function calBooking(b: J, selfDomains: string[]): AdapterResult {
   const start = b.start ?? b.startTime;
   const touches: Touch[] = [];
   for (const a of guests) {
-    const base = { source: "calcom", email: a.email, name: a.name, external_id: uid, meta: { start_time: start, title: b.title } };
+    const phone = a === guests[0] ? calBookerPhone(a, b.bookingFieldsResponses ?? b.responses) : a.phoneNumber;
+    const base = { source: "calcom", email: a.email, name: a.name, phone, external_id: a === guests[0] ? uid : `${uid}-${String(a.email).toLowerCase()}`, meta: { start_time: start, title: b.title } };
     touches.push(makeTouch({ ...base, type: "meeting_booked", occurred_at: b.createdAt ?? start }));
     if (/cancel/i.test(String(b.status))) touches.push(makeTouch({ ...base, type: "meeting_cancelled", occurred_at: b.cancelledAt ?? b.updatedAt ?? start }));
     if (a.absent === true || a.noShow === true) touches.push(makeTouch({ ...base, type: "meeting_no_show", occurred_at: b.end ?? start }));
