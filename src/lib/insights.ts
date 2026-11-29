@@ -6,6 +6,9 @@
 import type { Account, CallRecord, Dataset, ReplyEvent, SendEvent } from "./schema";
 import { topPhrases } from "./language";
 
+/** "Email" | "LinkedIn" | "WhatsApp" for a send's channel (older data has none: email). */
+export const channelLabel = (c?: string) => (c === "linkedin" ? "LinkedIn" : c === "whatsapp" ? "WhatsApp" : "Email");
+
 export interface Row {
   s: SendEvent;
   a: Account | undefined;
@@ -67,11 +70,11 @@ export const DIMENSIONS: Dimension[] = [
   { id: "attachment", label: "Attachment", layer: "Send", get: (r) => r.s.attachment_type },
   { id: "attachment_pain", label: "Attachment speaks to", layer: "Send", get: (r) => r.s.attachment_pain },
   { id: "variant", label: "Message variant", layer: "Send", get: (r) => r.s.variant },
-  { id: "channel", label: "Channel", layer: "Send", get: (r) => (r.s.channel === "linkedin" ? "LinkedIn" : "Email") },
+  { id: "channel", label: "Channel", layer: "Send", get: (r) => channelLabel(r.s.channel) },
   { id: "channel_mix", label: "Channels used so far", layer: "Send", get: (r) => r.s.channel_mix ?? "Email" },
   { id: "li_connected", label: "LinkedIn connected first", layer: "Send", get: (r) => (r.s.li_connected ? "Connected" : "Not connected") },
   { id: "prior_touches", label: "Touches before this one", layer: "Send", get: (r) => { const n = r.s.prior_touches ?? r.s.step - 1; return n === 0 ? "0" : n <= 2 ? "1–2" : n <= 4 ? "3–4" : "5+"; }, order: ["0", "1–2", "3–4", "5+"] },
-  { id: "opened", label: "Opened", layer: "Engagement", get: (r) => (r.s.channel === "linkedin" ? "n/a (LinkedIn)" : r.s.opened ? "Opened" : "Not opened") },
+  { id: "opened", label: "Opened", layer: "Engagement", get: (r) => ((r.s.channel ?? "email") !== "email" ? `n/a (${channelLabel(r.s.channel)})` : r.s.opened ? "Opened" : "Not opened") },
   { id: "asset_viewed", label: "Opened the attachment", layer: "Engagement", get: (r) => (r.s.attachment_type === "None" ? "No attachment" : r.s.asset_viewed ? "Viewed" : "Not viewed") },
   { id: "site_visit", label: "Visited the site", layer: "Engagement", get: (r) => (r.s.site_visit ? "Visited" : "No visit") },
 ];
@@ -304,7 +307,7 @@ export function funnelBy(rows: Row[], dimId: string, minN = 60): { total: Funnel
   const booked = cut(rows, dim, "meeting", minN);
   const held = cut(rows, dim, "held", minN);
   const stage = (sub: Row[], value: string): FunnelRow => {
-    const email = sub.filter((r) => r.s.channel !== "linkedin");
+    const email = sub.filter((r) => (r.s.channel ?? "email") === "email");
     const n = sub.length;
     const b = sub.filter((r) => r.s.meeting_booked).length;
     const h = sub.filter((r) => r.s.meeting_held).length;
@@ -330,15 +333,16 @@ export function funnelBy(rows: Row[], dimId: string, minN = 60): { total: Funnel
 
 /** Sent → opened → replied → booked → held, per channel. */
 export function channelFunnel(rows: Row[]) {
-  return (["Email", "LinkedIn"] as const).map((ch) => {
-    const sub = rows.filter((r) => (r.s.channel === "linkedin" ? "LinkedIn" : "Email") === ch);
+  const channels = (["Email", "LinkedIn", "WhatsApp"] as const).filter((ch) => ch !== "WhatsApp" || rows.some((r) => r.s.channel === "whatsapp"));
+  return channels.map((ch) => {
+    const sub = rows.filter((r) => channelLabel(r.s.channel) === ch);
     const n = sub.length || 1;
     return {
       channel: ch,
       n: sub.length,
       steps: [
         { label: "Sent", rate: 1 },
-        ...(ch === "Email" ? [{ label: "Opened", rate: sub.filter((r) => r.s.opened).length / n }, { label: "Clicked", rate: sub.filter((r) => r.s.clicked).length / n }] : [{ label: "Connected first", rate: sub.filter((r) => r.s.li_connected).length / n }]),
+        ...(ch === "Email" ? [{ label: "Opened", rate: sub.filter((r) => r.s.opened).length / n }, { label: "Clicked", rate: sub.filter((r) => r.s.clicked).length / n }] : ch === "LinkedIn" ? [{ label: "Connected first", rate: sub.filter((r) => r.s.li_connected).length / n }] : []),
         { label: "Replied", rate: sub.filter((r) => r.s.replied).length / n },
         { label: "Booked", rate: sub.filter((r) => r.s.meeting_booked).length / n },
         { label: "Held", rate: sub.filter((r) => r.s.meeting_held).length / n },

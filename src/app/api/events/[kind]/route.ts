@@ -2,7 +2,7 @@
  * Generic capture — POST /api/events/<type>   (x-ensemble-key header or ?key=)
  *   <type> is any touch type (email_sent, email_opened, li_connect_accepted,
  *   meeting_held, call_transcript…) or a legacy alias: send, reply, meeting.
- *   Body: one object or an array. Only an identifier (email or linkedin_url) and,
+ *   Body: one object or an array. Only an identifier (email, linkedin_url or phone) and,
  *   for messages, the text are required; everything else is derived on read.
  *
  * Read — GET /api/events/touches | sends | replies | calls | accounts | all  (?format=csv&days=)
@@ -30,12 +30,14 @@ function toTouchInput(type: TouchType, b: Record<string, unknown>, source = "web
   for (const k of META_KEYS) if (b[k] !== undefined) meta[k] = b[k];
   const ref = str(b, "in_reply_to", "ref", "parent_message_id");
   if (ref) meta.ref = ref;
-  if (type !== "email_sent" && type !== "li_message_sent" && b.send_id) meta.ref = String(b.send_id);
+  const isSend = type === "email_sent" || type === "li_message_sent" || type === "wa_message_sent";
+  if (!isSend && b.send_id) meta.ref = String(b.send_id);
   return makeTouch({
     type,
     source: str(b, "source") || source,
     email: str(b, "email", "contact_email", "lead_email"),
     linkedin_url: str(b, "linkedin_url", "linkedin", "profile_url"),
+    phone: str(b, "phone", "phone_number", "mobile", "whatsapp"),
     domain: str(b, "domain", "company_domain", "website"),
     name: str(b, "name") || [str(b, "first_name"), str(b, "last_name")].filter(Boolean).join(" "),
     title: str(b, "title", "job_title"),
@@ -47,7 +49,7 @@ function toTouchInput(type: TouchType, b: Record<string, unknown>, source = "web
     text: str(b, "body", "text", "message", "transcript"),
     url: str(b, "url"),
     occurred_at: str(b, "occurred_at", "sent_at", "replied_at", "booked_at", "timestamp", "created_at"),
-    external_id: str(b, "message_id", "external_id", "booking_uid", "recording_id", type === "email_sent" || type === "li_message_sent" ? "send_id" : "_"),
+    external_id: str(b, "message_id", "external_id", "booking_uid", "recording_id", isSend ? "send_id" : "_"),
     meta,
   });
 }
@@ -61,10 +63,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ kind: string }
   if (!body) return NextResponse.json({ error: "Body must be JSON" }, { status: 400 });
   const items = Array.isArray(body) ? body : [body];
   const touches = items.map((b) => toTouchInput(type, b));
-  const missingId = touches.filter((t) => !t.email && !t.linkedin_slug && !t.domain).length;
-  if (missingId === touches.length) return NextResponse.json({ error: "Each event needs email, linkedin_url or domain" }, { status: 400 });
+  const hasId = (t: (typeof touches)[number]) => Boolean(t.email || t.linkedin_slug || t.phone || t.domain);
+  const missingId = touches.filter((t) => !hasId(t)).length;
+  if (missingId === touches.length) return NextResponse.json({ error: "Each event needs email, linkedin_url, phone or domain" }, { status: 400 });
   try {
-    const inserted = await saveTouches(touches.filter((t) => t.email || t.linkedin_slug || t.domain));
+    const inserted = await saveTouches(touches.filter(hasId));
     return NextResponse.json({ ok: true, received: touches.length, inserted, duplicates: touches.length - missingId - inserted, skipped_no_identifier: missingId, ids: touches.map((t) => t.id) });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Failed" }, { status: 500 });

@@ -46,6 +46,7 @@ async function migrate(db: ReturnType<typeof postgres>) {
       source        text not null,
       email         text not null default '',
       linkedin_slug text not null default '',
+      phone         text not null default '',
       domain        text not null default '',
       name          text not null default '',
       title         text not null default '',
@@ -63,6 +64,8 @@ async function migrate(db: ReturnType<typeof postgres>) {
     create index if not exists ensemble_touches_time on ensemble_touches (occurred_at);
     create index if not exists ensemble_touches_email on ensemble_touches (email) where email <> '';
     create index if not exists ensemble_touches_li on ensemble_touches (linkedin_slug) where linkedin_slug <> '';
+    alter table ensemble_touches add column if not exists phone text not null default '';
+    create index if not exists ensemble_touches_phone on ensemble_touches (phone) where phone <> '';
     create index if not exists ensemble_touches_type on ensemble_touches (type);
     create table if not exists ensemble_accounts (
       root_domain text primary key,
@@ -129,7 +132,7 @@ export async function saveTouches(touches: Touch[]): Promise<number> {
   if (backend() === "postgres") {
     const db = await pg();
     const rows = touches.map((t) => ({ ...t, meta: db.json(t.meta as never) }));
-    const r = await db`insert into ensemble_touches ${db(rows as never, "id", "type", "channel", "occurred_at", "source", "email", "linkedin_slug", "domain", "name", "title", "company", "campaign_id", "campaign_name", "step", "subject", "text", "url", "external_id", "meta")} on conflict (id) do nothing returning id`;
+    const r = await db`insert into ensemble_touches ${db(rows as never, "id", "type", "channel", "occurred_at", "source", "email", "linkedin_slug", "phone", "domain", "name", "title", "company", "campaign_id", "campaign_name", "step", "subject", "text", "url", "external_id", "meta")} on conflict (id) do nothing returning id`;
     return r.length;
   }
   const seen = new Set(localRead<Touch>("touches").map((t) => t.id));
@@ -142,7 +145,7 @@ export async function readTouches(sinceIso?: string): Promise<Touch[]> {
   if (backend() === "postgres") {
     const db = await pg();
     const since = sinceIso ?? "1970-01-01";
-    const rows = await db`select id, type, channel, occurred_at, source, email, linkedin_slug, domain, name, title, company, campaign_id, campaign_name, step, subject, text, url, external_id, meta from ensemble_touches where occurred_at >= ${since} order by occurred_at`;
+    const rows = await db`select id, type, channel, occurred_at, source, email, linkedin_slug, phone, domain, name, title, company, campaign_id, campaign_name, step, subject, text, url, external_id, meta from ensemble_touches where occurred_at >= ${since} order by occurred_at`;
     return rows.map((r) => ({ ...(r as unknown as Touch), occurred_at: new Date(r.occurred_at as string).toISOString() }));
   }
   const all = localRead<Touch>("touches");

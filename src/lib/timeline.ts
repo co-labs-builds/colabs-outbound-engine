@@ -21,7 +21,10 @@ export interface AssetRef {
 
 const POSITIVE = ["positive_meeting", "interested_send_workflows", "referral_redirect"];
 const MEETING_WINDOW = 45 * 864e5;
-const SEND_TYPES = new Set(["email_sent", "li_message_sent"]);
+const SEND_TYPES = new Set(["email_sent", "li_message_sent", "wa_message_sent"]);
+const REPLY_CHANNEL: Record<string, "email" | "linkedin" | "whatsapp"> = { email_replied: "email", li_replied: "linkedin", wa_replied: "whatsapp" };
+const CHANNEL_LABEL = { email: "Email", linkedin: "LinkedIn", whatsapp: "WhatsApp" } as const;
+const sendChannel = (c: string) => (c === "linkedin" || c === "whatsapp" ? c : "email");
 const ASSET_LINK = /\/a\/([a-z0-9]{6,16})\b/i;
 
 export interface TimelineMeta {
@@ -80,7 +83,7 @@ export function buildFromTouches(
       const fp = sendFingerprint({ body, subject: x.subject, company: acct?.company ?? profile.company, evidence: acct?.tech_stack });
       const assetId = (x.meta.asset_id as string) || body.match(ASSET_LINK)?.[1] || "";
       const asset = assets.get(assetId);
-      const channelsSoFar = new Set<string>(list.filter((y) => t(y) <= start && (SEND_TYPES.has(y.type) || y.type === "li_connect_sent")).map((y) => (y.channel === "linkedin" ? "LinkedIn" : "Email")));
+      const channelsSoFar = new Set<string>(list.filter((y) => t(y) <= start && (SEND_TYPES.has(y.type) || y.type === "li_connect_sent")).map((y) => CHANNEL_LABEL[sendChannel(y.channel)]));
       const title = x.title || profile.title;
       const s: SendEvent = {
         send_id: x.id,
@@ -108,14 +111,14 @@ export function buildFromTouches(
         replied: false,
         positive: false,
         meeting_booked: false,
-        channel: x.channel === "linkedin" ? "linkedin" : "email",
+        channel: sendChannel(x.channel),
         person_id: person,
         opened: false,
         clicked: false,
         asset_viewed: false,
         li_connected: list.some((y) => y.type === "li_connect_accepted" && t(y) <= start),
         site_visit: false,
-        channel_mix: ["Email", "LinkedIn"].filter((c) => channelsSoFar.has(c)).join(" + ") || "Email",
+        channel_mix: ["Email", "LinkedIn", "WhatsApp"].filter((c) => channelsSoFar.has(c)).join(" + ") || "Email",
         prior_touches: list.filter((y) => t(y) < start && (SEND_TYPES.has(y.type) || y.type === "li_connect_sent")).length,
         meeting_held: false,
         meeting_no_show: false,
@@ -163,8 +166,8 @@ export function buildFromTouches(
     }
 
     // Replies: first reply per send, preferring the same channel.
-    for (const y of list.filter((z) => z.type === "email_replied" || z.type === "li_replied")) {
-      const ch = y.type === "li_replied" ? "linkedin" : "email";
+    for (const y of list.filter((z) => z.type in REPLY_CHANNEL)) {
+      const ch = REPLY_CHANNEL[y.type];
       const ref = (y.meta.ref as string) || "";
       const w = (ref && byExternal.get(ref)) || windowOf(t(y), ch);
       if (!w || !y.text) {

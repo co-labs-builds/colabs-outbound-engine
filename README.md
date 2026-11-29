@@ -22,14 +22,15 @@ Optional: copy `.env.example` to `.env.local`, set `OPENAI_API_KEY`, and set `EN
 
 ## One timeline: every tool, one database
 
-Everything your team does on a prospect lands in one table (`ensemble_touches`). Each event is matched to one person, with email and LinkedIn merged whenever any event carries both, and to one company (domain). Raw events are stored as they arrive. Everything else is derived on read, so a new analysis never needs a re-import.
+Everything your team does on a prospect lands in one table (`ensemble_touches`). Each event is matched to one person and one company (domain). See **How people are matched** below. Raw events are stored as they arrive. Everything else is derived on read, so a new analysis never needs a re-import.
 
 | Signal | Source |
 | --- | --- |
 | Company size, revenue, funding stage, industry, timezone | Clay → `POST /api/clay/enrich` |
 | Email sent / opened / replied / bounced / unsubscribed | EmailBison webhook, Lemlist (webhook or Composio pull) |
 | Link clicks and attachment opens | Tracked links `/a/<id>?e={{email}}` (Connect tab). EmailBison has no click webhook, and no tool tracks attachment opens |
-| LinkedIn connection sent / accepted, message sent, reply, profile view | HeyReach webhook, Lemlist (webhook or Composio pull) |
+| LinkedIn connection sent / accepted, message sent, reply, profile view | HeyReach webhook, Lemlist (webhook or Composio pull), Unipile webhook |
+| WhatsApp message sent / reply | Unipile webhook |
 | Website visits | RB2B / Claydar → `POST /api/events/site_visit` |
 | Booked / rescheduled / cancelled / no-show | Cal.com webhook (or Composio pull) |
 | Showed up + call transcript | Fathom, Fireflies (webhook or Composio trigger), Cal Video recordings |
@@ -41,8 +42,15 @@ Everything your team does on a prospect lands in one table (`ensemble_touches`).
    - Coverage checked 2026-11-28: Fathom pushes by webhook and Fireflies by Composio polling.
    - Lemlist, HeyReach and Cal.com have no Composio triggers, so they are pulled on sync.
    - EmailBison and RB2B aren't in Composio at all.
-3. **Direct webhooks.** For real-time email and LinkedIn events, and for EmailBison always, paste each URL from the Connect tab into the tool: `POST /api/hooks/<emailbison|heyreach|lemlist|calcom|fathom|fireflies>?key=<ingest key>`. Cal.com, Fathom and Fireflies signatures are verified when their secret is saved. Every event has a stable id, so webhook and Composio copies of the same event dedupe.
+3. **Direct webhooks.** For real-time email, LinkedIn and WhatsApp events, and for EmailBison always, paste each URL from the Connect tab into the tool: `POST /api/hooks/<emailbison|heyreach|lemlist|calcom|fathom|fireflies|unipile>?key=<ingest key>`. Cal.com, Fathom and Fireflies signatures are verified when their secret is saved. Every event has a stable id, so webhook and Composio copies of the same event dedupe.
 4. **Anything else.** Post to `/api/events/<type>` (one object or an array) with an email or LinkedIn URL. The types are listed in `src/lib/touches.ts`.
+
+**How people are matched.** Every event's identifiers are normalized: email lowercased, the LinkedIn slug pulled from any URL format, phone numbers converted to E.164 (`+447700900123`). Any record that carries two identifiers links them, and links chain. So an enrichment row with email + phone, a HeyReach event with email + LinkedIn, and a WhatsApp thread with only a phone all land on one person. LinkedIn also matches on the internal member id (`ACoAA…`) that Unipile reports, and Unipile's accepted-invite events carry both the member id and the public slug, which links them. Events with no personal identifier roll up to the company domain. Names are never used for matching.
+
+- Bare national phone numbers get a country code only when `ENSEMBLE_DEFAULT_COUNTRY_CODE` is set (for example `1`). Otherwise they are dropped rather than guessed.
+- `POST /api/events/<type>` accepts `phone` (or `phone_number`, `mobile`, `whatsapp`) next to email and LinkedIn, so an enrichment or CRM export can supply the links.
+
+**Unipile (LinkedIn + WhatsApp).** Create two webhooks with `POST /api/v1/webhooks`: `source: "messaging"` and `source: "users"`, both with the Unipile URL from the Connect tab as `request_url`. Unipile doesn't sign webhooks, so the `?key=` in the URL (or an `x-ensemble-key` entry in the webhook's `headers`) is the authentication. `message_received` covers sent and received messages. Direction comes from comparing the sender with the connected account (`account_info.user_id`); if your sent messages show up as replies, list your own provider ids in `UNIPILE_SELF_IDS`. Group chats are skipped. Accepted invites (`new_relation`) can arrive up to about 8 hours late. The WhatsApp path follows the ids Unipile uses (`447700900123@s.whatsapp.net`) but hasn't been run against a live account.
 
 **How events are credited.** For each person, every outbound message (email or LinkedIn) owns the time until the next one. Opens, clicks, attachment views, site visits (person or company), replies and bookings in that window are credited to it. Bookings count toward the last send in the 45 days before. A show-up is a recorded call where the prospect spoke, or the absence of a no-show flag. Cal.com's own meeting events fire on schedule, so they're not proof of attendance. Call language is mined from the prospect's side of the transcript only.
 
@@ -60,7 +68,7 @@ Export any layer as CSV: `GET /api/events/<touches|sends|replies|calls|accounts>
 - the EmailBison reply and open payloads (documented only by a third party);
 - the Lemlist `text` field.
 
-The Connect tab reports per-tool errors so problems show up on the first sync.
+Unipile has been tested with sample payloads only. The Connect tab reports per-tool errors so problems show up on the first sync.
 
 ## Other connections (Connect tab)
 
@@ -82,7 +90,7 @@ The demo dataset (`src/data/deepDataset.ts` + `demoTimeline.ts`) is synthetic, w
 | `src/data/sampleJobPosts.ts` | 3 sample job posts, including an 18,420-char raw HTML dump |
 | `src/lib/touches.ts`, `src/lib/timeline.ts` | Event model, identity merge, and the touches → dataset derivation |
 | `src/lib/server/db.ts` | Postgres (`DATABASE_URL`) or local store |
-| `src/lib/server/adapters.ts` | EmailBison, HeyReach, Lemlist, Cal.com, Fathom, Fireflies, Composio mappers |
+| `src/lib/server/adapters.ts` | EmailBison, HeyReach, Lemlist, Unipile, Cal.com, Fathom, Fireflies, Composio mappers |
 | `src/lib/server/composio.ts` | Composio client: connect links, triggers, tool execution, signature check |
 | `src/lib/insights.ts`, `src/lib/language.ts` | Stats, size-fit funnel, call-language mining |
 | `src/components/*` | The tabs |

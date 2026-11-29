@@ -72,7 +72,7 @@ export interface SendEvent {
   positive: boolean;
   meeting_booked: boolean;
   /* multichannel timeline (derived from touches; optional for older data) */
-  channel?: "email" | "linkedin";
+  channel?: "email" | "linkedin" | "whatsapp";
   person_id?: string;
   opened?: boolean;
   clicked?: boolean;

@@ -398,3 +398,71 @@ export async function composioTrigger(body: J, selfDomains: string[]): Promise<A
   }
   return { touches: [], ignored: slug || "unknown trigger" };
 }
+
+/* ------------------------------------------------------------------ */
+/* Unipile (LinkedIn + WhatsApp through one API)                       */
+/* ------------------------------------------------------------------ */
+/*
+ * Two Unipile webhooks point here:
+ *   source "messaging" → message_received (sent AND received messages, any device)
+ *   source "users"     → new_relation (LinkedIn invite accepted; can lag up to ~8 h)
+ * Unipile doesn't sign webhooks. Authenticate by adding the header
+ * x-ensemble-key: <ingest key> when creating the webhook (its `headers` option).
+ *
+ * Direction: the docs say to compare account_info.user_id with
+ * sender.attendee_provider_id. If an account doesn't report user_id, list your own
+ * provider ids in UNIPILE_SELF_IDS (comma-separated).
+ *
+ * LinkedIn: messaging payloads identify people by LinkedIn's internal member id
+ * (ACoAA…), not the public /in/ slug. It's kept as meta.li_provider_id, which the
+ * identity graph matches on; new_relation events carry both ids and link them.
+ *
+ * WhatsApp: the person is read from attendee_provider_id (447700900123@s.whatsapp.net)
+ * or a phone field if present. Group chats are skipped. Unipile's docs don't show a
+ * WhatsApp payload, so this path is untested against a live account.
+ */
+
+const LI_MEMBER_ID = /^AC[A-Za-z0-9_-]{10,}$/;
+
+function unipileLinkedIn(url?: string, providerId?: string): Partial<TouchInput> {
+  const slug = String(url ?? "").match(/linkedin\.com\/in\/([^/?#]+)/i)?.[1] ?? "";
+  let decoded = slug;
+  try { decoded = decodeURIComponent(slug); } catch { /* keep raw */ }
+  const publicSlug = slug && !LI_MEMBER_ID.test(decoded) ? url : "";
+  const pid = providerId || (slug && LI_MEMBER_ID.test(slug) ? slug : "");
+  return { linkedin_url: publicSlug || undefined, meta: pid ? { li_provider_id: pid } : {} };
+}
+
+export function unipile(body: J): AdapterResult {
+  const event = String(body.event ?? "");
+  const type = String(body.account_type ?? body.account_info?.type ?? "").toUpperCase();
+
+  if (event === "new_relation") {
+    if (type && type !== "LINKEDIN") return { touches: [], ignored: `new_relation on ${type}` };
+    const li = unipileLinkedIn(body.user_profile_url, body.user_provider_id);
+    const linkedin_url = body.user_public_identifier ? `https://www.linkedin.com/in/${body.user_public_identifier}` : li.linkedin_url;
+    return {
+      touches: [makeTouch({ type: "li_connect_accepted", source: "unipile", name: body.user_full_name, linkedin_url, meta: { ...li.meta, account_id: body.account_id }, external_id: `up-rel-${body.account_id}-${body.user_provider_id}` })],
+    };
+  }
+  if (event !== "message_received") return { touches: [], ignored: event || "unknown event" };
+  if (type !== "LINKEDIN" && type !== "WHATSAPP") return { touches: [], ignored: `channel ${type || "unknown"}` };
+
+  const sender: J = body.sender ?? {};
+  const attendees: J[] = body.attendees ?? [];
+  const self = new Set([body.account_info?.user_id, ...String(getSecret("UNIPILE_SELF_IDS") ?? "").split(",")].map((v) => String(v ?? "").trim()).filter(Boolean));
+  const mine = body.is_sender === true || self.has(String(sender.attendee_provider_id ?? ""));
+  const others = attendees.filter((a) => a?.attendee_provider_id && a.attendee_provider_id !== sender.attendee_provider_id && !self.has(String(a.attendee_provider_id)));
+  if (others.length > 1 || /@g\.us$/i.test(String(body.chat_id ?? "")) || others.some((a) => /@g\.us$/i.test(String(a.attendee_provider_id)))) return { touches: [], ignored: "group chat" };
+  const them: J = mine ? others[0] ?? {} : sender;
+  if (!them.attendee_provider_id) return { touches: [], ignored: "no counterpart" };
+
+  const text = cleanReply(String(body.message ?? "") || (body.attachments?.length ? `[${body.attachments[0]?.type ?? "attachment"}]` : ""), 4000);
+  const common = { source: "unipile", name: them.attendee_name, occurred_at: body.timestamp, external_id: `up-${body.message_id ?? `${body.chat_id}-${body.timestamp}`}`, text };
+  if (type === "LINKEDIN") {
+    const li = unipileLinkedIn(them.attendee_profile_url, them.attendee_provider_id);
+    return { touches: [makeTouch({ ...common, ...li, type: mine ? "li_message_sent" : "li_replied", meta: { ...li.meta, chat_id: body.chat_id, account_id: body.account_id } })] };
+  }
+  const phone = them.attendee_phone_number ?? them.phone_number ?? them.attendee_provider_id;
+  return { touches: [makeTouch({ ...common, type: mine ? "wa_message_sent" : "wa_replied", phone, meta: { chat_id: body.chat_id, account_id: body.account_id, provider_id: them.attendee_provider_id } })] };
+}

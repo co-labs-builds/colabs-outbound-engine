@@ -9,6 +9,7 @@ create table if not exists ensemble_touches (
   source        text not null,             -- emailbison, heyreach, lemlist, calcom, fathom, fireflies, tracked-link…
   email         text not null default '',
   linkedin_slug text not null default '',
+  phone         text not null default '',
   domain        text not null default '',
   name          text not null default '',
   title         text not null default '',
