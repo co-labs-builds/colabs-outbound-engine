@@ -1,4 +1,5 @@
 import type { Campaign } from "@/data/mockExperiments";
+import { CONFIG } from "./config";
 
 export const pct = (n: number, d: number) => (d === 0 ? 0 : (n / d) * 100);
 export const fmtPct = (v: number, digits = 1) => `${v.toFixed(digits)}%`;
@@ -22,7 +23,8 @@ export interface CampaignStats extends Campaign {
 }
 
 /**
- * Verdict rules — ordered, first match wins.
+ * Verdict rules, ordered, first match wins. Thresholds come from ensemble.config.json → verdicts
+ * (defaults shown).
  *  KILL     cliché hits in the opener AND reply rate decaying week over week
  *  SCALE    meeting rate ≥ 1.5% of sent
  *  TRAP     reply rate ≥ 7.5% but meeting rate < 1.0% (people answer, nobody books)
@@ -33,13 +35,14 @@ export function verdictFor(c: Campaign): Verdict {
   const meetingRate = pct(c.meetings, c.sent);
   const w = c.weeklyReply;
   const decay = w.length > 1 ? w[w.length - 1] - w[0] : 0;
-  if (c.clicheHits > 0 && decay < -1.5) {
+  const v = CONFIG.verdicts;
+  if (c.clicheHits > 0 && decay < -v.killReplyDropPts) {
     return { kind: "KILL", label: "KILL: Cliché Opener Decay", reason: `${c.clicheHits} banned phrases; reply rate fell ${Math.abs(decay).toFixed(1)} pts since launch` };
   }
-  if (meetingRate >= 1.5) {
+  if (meetingRate >= v.scaleMeetingRate) {
     return { kind: "SCALE", label: "SCALE: High Booking Conv.", reason: `${fmtPct(meetingRate)} of sends book — top-quartile conversion` };
   }
-  if (replyRate >= 7.5 && meetingRate < 1.0) {
+  if (replyRate >= v.trapReplyRate && meetingRate < v.trapMeetingRate) {
     return { kind: "TRAP", label: "TRAP: High Replies / Low Meetings", reason: `${fmtPct(replyRate)} reply but only ${fmtPct(meetingRate)} book — curiosity, not intent` };
   }
   return { kind: "ITERATE", label: "ITERATE: Hold & Retest", reason: "Middle of the pack — swap proof asset or tighten CTA" };

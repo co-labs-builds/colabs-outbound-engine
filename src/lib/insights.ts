@@ -5,6 +5,7 @@
  */
 import type { Account, CallRecord, Dataset, ReplyEvent, SendEvent } from "./schema";
 import { topPhrases } from "./language";
+import { CONFIG, bandLabels } from "./config";
 
 /** "Email" | "LinkedIn" | "WhatsApp" for a send's channel (older data has none: email). */
 export const channelLabel = (c?: string) => (c === "linkedin" ? "LinkedIn" : c === "whatsapp" ? "WhatsApp" : "Email");
@@ -70,6 +71,7 @@ export const DIMENSIONS: Dimension[] = [
   { id: "attachment", label: "Attachment", layer: "Send", get: (r) => r.s.attachment_type },
   { id: "attachment_pain", label: "Attachment speaks to", layer: "Send", get: (r) => r.s.attachment_pain },
   { id: "variant", label: "Message variant", layer: "Send", get: (r) => r.s.variant },
+  { id: "sender", label: "Sender (rep)", layer: "Send", get: (r) => r.s.sender || "Unknown" },
   { id: "channel", label: "Channel", layer: "Send", get: (r) => channelLabel(r.s.channel) },
   { id: "channel_mix", label: "Channels used so far", layer: "Send", get: (r) => r.s.channel_mix ?? "Email" },
   { id: "li_connected", label: "LinkedIn connected first", layer: "Send", get: (r) => (r.s.li_connected ? "Connected" : "Not connected") },
@@ -78,6 +80,26 @@ export const DIMENSIONS: Dimension[] = [
   { id: "asset_viewed", label: "Opened the attachment", layer: "Engagement", get: (r) => (r.s.attachment_type === "None" ? "No attachment" : r.s.asset_viewed ? "Viewed" : "Not viewed") },
   { id: "site_visit", label: "Visited the site", layer: "Engagement", get: (r) => (r.s.site_visit ? "Visited" : "No visit") },
 ];
+
+// Installer-defined fit attributes (ensemble.config.json → fit.dimensions). They sit with the
+// account dimensions, so drivers, the recipe, interactions and the playbook all pick them up.
+for (const f of CONFIG.fit.dimensions) {
+  DIMENSIONS.push({
+    id: `fit_${f.key}`,
+    label: f.label,
+    layer: "Account",
+    get: (r) => r.a?.custom?.[f.key] || "Unknown",
+    order: f.type === "number" && f.bands?.length ? [...bandLabels(f.bands), "Unknown"] : f.type === "boolean" ? ["Yes", "No", "Unknown"] : f.order ? [...f.order, "Unknown"] : undefined,
+  });
+}
+
+/** The dimension the playbook segments by (fit.segmentBy), falling back to employee count. */
+export const SEGMENT_DIM: Dimension = DIMENSIONS.find((d) => d.id === CONFIG.fit.segmentBy && d.layer === "Account") ?? DIMENSIONS.find((d) => d.id === "employee_band")!;
+
+/** The segment value for one account, read with the same getter the playbook uses. */
+export function segmentOf(account: Account | null | undefined): string {
+  return account ? SEGMENT_DIM.get({ a: account } as Row) : "Unknown";
+}
 
 const TARGETABLE = () => DIMENSIONS.filter((d) => d.layer !== "Engagement");
 
@@ -351,12 +373,14 @@ export function channelFunnel(rows: Row[]) {
   });
 }
 
-/** Call language split by a company-size band: what each size actually talks about. */
-export function callLanguageBy(calls: CallRecord[], accounts: Account[], band: "employee_band" | "revenue_band") {
+/** Call language split by any account dimension (company size by default): what each segment actually talks about. */
+export function callLanguageBy(calls: CallRecord[], accounts: Account[], band: string) {
   const acc = new Map(accounts.map((a) => [a.root_domain, a]));
+  const dim = DIMENSIONS.find((d) => d.id === band && d.layer === "Account");
   const groups = new Map<string, CallRecord[]>();
   for (const c of calls) {
-    const v = acc.get(c.root_domain)?.[band] ?? "Unknown";
+    const a = acc.get(c.root_domain);
+    const v = a && dim ? dim.get({ a } as Row) : "Unknown";
     groups.set(v, [...(groups.get(v) ?? []), c]);
   }
   const share = (list: CallRecord[], key: "pains" | "objections" | "question_themes") => {

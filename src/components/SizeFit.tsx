@@ -3,23 +3,37 @@
 import { useMemo, useState } from "react";
 import { Building2, Mic, Workflow } from "lucide-react";
 import type { Account, CallRecord } from "@/lib/schema";
-import { DIMENSIONS, callLanguageBy, channelFunnel, funnelBy, interaction, type Goal, type Row } from "@/lib/insights";
+import { DIMENSIONS, SEGMENT_DIM, callLanguageBy, channelFunnel, funnelBy, interaction, type Goal, type Row } from "@/lib/insights";
 import { fmtInt } from "@/lib/metrics";
 import { Badge, Card, cx } from "./ui";
 
 const pct = (x: number, d = 1) => `${(x * 100).toFixed(d)}%`;
-type View = "employee_band" | "revenue_band" | "grid";
+/** Every account-level split: company size, revenue, funding, industry and the installer's own fit attributes. */
+const ACCOUNT_DIMS = DIMENSIONS.filter((d) => d.layer === "Account");
+const dimLabel = (id: string) => ACCOUNT_DIMS.find((d) => d.id === id)?.label ?? id;
+/** Second axis for the grid: revenue next to size by default, otherwise the first other account split. */
+const defaultPair = (a: string) => (a === "employee_band" ? "revenue_band" : ACCOUNT_DIMS.find((d) => d.id !== a)?.id ?? a);
+
+function DimSelect({ value, onChange, exclude }: { value: string; onChange: (v: string) => void; exclude?: string }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} className="rounded-md border border-line bg-sunk px-2 py-1 text-[11px] text-ink outline-none">
+      {ACCOUNT_DIMS.filter((d) => d.id !== exclude).map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+    </select>
+  );
+}
 
 /**
- * Company size is the axis you can't see from "PE / VC-backed" alone.
- * Every stage of the funnel, split by headcount and revenue.
+ * Fit inside the qualified list: every stage of the funnel, split by whichever account
+ * attribute matters to this team (ensemble.config.json → fit.segmentBy by default).
  */
 export function SizeFitCard({ rows, goal, minN }: { rows: Row[]; goal: Goal; minN: number }) {
-  const [view, setView] = useState<View>("employee_band");
-  const f = useMemo(() => (view === "grid" ? null : funnelBy(rows, view, minN)), [rows, view, minN]);
+  const [mode, setMode] = useState<"single" | "grid">("single");
+  const [dimId, setDimId] = useState<string>(SEGMENT_DIM.id);
+  const [pairId, setPairId] = useState<string>(defaultPair(SEGMENT_DIM.id));
+  const f = useMemo(() => (mode === "grid" ? null : funnelBy(rows, dimId, minN)), [rows, mode, dimId, minN]);
   const grid = useMemo(
-    () => (view === "grid" ? interaction(rows, DIMENSIONS.find((d) => d.id === "employee_band")!, DIMENSIONS.find((d) => d.id === "revenue_band")!, goal) : null),
-    [rows, view, goal],
+    () => (mode === "grid" ? interaction(rows, DIMENSIONS.find((d) => d.id === dimId)!, DIMENSIONS.find((d) => d.id === pairId)!, goal) : null),
+    [rows, mode, dimId, pairId, goal],
   );
   const base = f?.total;
   const best = f ? [...f.rows].filter((r) => r.value !== "Unknown" && r.n >= minN).sort((a, b) => b.held - a.held)[0] : null;
@@ -37,13 +51,22 @@ export function SizeFitCard({ rows, goal, minN }: { rows: Row[]; goal: Goal; min
 
   return (
     <Card
-      title="Company size fit · every stage of the funnel"
+      title={`Fit by ${mode === "grid" ? `${dimLabel(dimId).toLowerCase()} × ${dimLabel(pairId).toLowerCase()}` : dimLabel(dimId).toLowerCase()} · every stage of the funnel`}
       icon={<Building2 size={14} />}
       right={
-        <div className="flex rounded-lg border border-line bg-sunk p-0.5 text-[11px]">
-          {([["employee_band", "Employees"], ["revenue_band", "Revenue"], ["grid", "Employees × revenue"]] as const).map(([v, l]) => (
-            <button key={v} onClick={() => setView(v)} className={cx("rounded-md px-2 py-1", view === v ? "bg-panel text-ink ring-1 ring-line" : "text-dim hover:text-ink")}>{l}</button>
-          ))}
+        <div className="flex items-center gap-2">
+          <DimSelect value={dimId} onChange={(v) => { setDimId(v); if (v === pairId) setPairId(defaultPair(v)); }} />
+          {mode === "grid" && (
+            <>
+              <span className="text-[11px] text-faint">×</span>
+              <DimSelect value={pairId} onChange={setPairId} exclude={dimId} />
+            </>
+          )}
+          <div className="flex rounded-lg border border-line bg-sunk p-0.5 text-[11px]">
+            {([["single", "Funnel"], ["grid", "Compare two"]] as const).map(([v, l]) => (
+              <button key={v} onClick={() => setMode(v)} className={cx("rounded-md px-2 py-1", mode === v ? "bg-panel text-ink ring-1 ring-line" : "text-dim hover:text-ink")}>{l}</button>
+            ))}
+          </div>
         </div>
       }
     >
@@ -52,7 +75,7 @@ export function SizeFitCard({ rows, goal, minN }: { rows: Row[]; goal: Goal; min
           <table className="w-full text-[12px]">
             <thead className="text-[10.5px] text-faint">
               <tr>
-                <th className="pb-2 text-left font-normal">{view === "employee_band" ? "Employees" : "Revenue"}</th>
+                <th className="pb-2 text-left font-normal">{dimLabel(dimId)}</th>
                 <th className="pb-2 text-right font-normal">Sends</th>
                 {cols.map((c) => <th key={c.key} className="pb-2 text-right font-normal">{c.label}</th>)}
                 <th className="pb-2 text-right font-normal">Held vs avg</th>
@@ -92,7 +115,7 @@ export function SizeFitCard({ rows, goal, minN }: { rows: Row[]; goal: Goal; min
               <span className="text-ink">{best.value}</span> turns {pct(best.held, 1)} of sends into meetings that actually happen, {(best.held / (base.held || 1)).toFixed(1)}× the average, with a {pct(best.showRate, 0)} show rate. Booked and held split apart where companies book but don&apos;t show; that gap is wasted calendar, not pipeline.
             </p>
           )}
-          <p className="mt-2 text-[11px] text-faint">Green marks the best band per stage among bands with at least {minN} sends. Opened is email only. Show rate = held ÷ booked.</p>
+          <p className="mt-2 text-[11px] text-faint">Green marks the best group per stage among groups with at least {minN} sends. Opened is email only. Show rate = held ÷ booked.</p>
         </div>
       )}
       {grid && (
@@ -100,7 +123,7 @@ export function SizeFitCard({ rows, goal, minN }: { rows: Row[]; goal: Goal; min
           <table className="w-full table-fixed text-[10.5px]">
             <thead>
               <tr className="text-faint">
-                <th className="w-[90px] pb-1.5 text-left font-normal">Employees ↓ · Revenue →</th>
+                <th className="w-[90px] pb-1.5 text-left font-normal">{dimLabel(dimId)} ↓ · {dimLabel(pairId)} →</th>
                 {grid.colLabels.map((c) => <th key={c} className="px-0.5 pb-1.5 text-center font-normal">{c}</th>)}
               </tr>
             </thead>
@@ -129,7 +152,7 @@ export function SizeFitCard({ rows, goal, minN }: { rows: Row[]; goal: Goal; min
               ))}
             </tbody>
           </table>
-          <p className="mt-3 text-[11px] text-faint">Uses the goal picked above. Dashed cells have fewer than 20 sends. This is where the niche gets narrower than &quot;PE or VC-backed&quot;: the dark cells are the size profile to build the next list around.</p>
+          <p className="mt-3 text-[11px] text-faint">Uses the goal picked above. Dashed cells have fewer than 20 sends. This is where the niche gets narrower than your qualification rules: the dark cells are the profile to build the next list around.</p>
         </div>
       )}
     </Card>
@@ -165,7 +188,7 @@ export function ChannelFunnelCard({ rows }: { rows: Row[] }) {
 }
 
 export function CallLanguageCard({ calls, accounts }: { calls: CallRecord[]; accounts: Account[] }) {
-  const [band, setBand] = useState<"employee_band" | "revenue_band">("employee_band");
+  const [band, setBand] = useState<string>(SEGMENT_DIM.id);
   const groups = useMemo(() => callLanguageBy(calls, accounts, band), [calls, accounts, band]);
   const [sel, setSel] = useState<string | null>(null);
   const g = groups.find((x) => x.value === sel) ?? groups[0];
@@ -177,14 +200,11 @@ export function CallLanguageCard({ calls, accounts }: { calls: CallRecord[]; acc
     );
   return (
     <Card
-      title="Customer language from calls, by company size"
+      title={`Customer language from calls, by ${dimLabel(band).toLowerCase()}`}
       icon={<Mic size={14} />}
       right={
         <div className="flex items-center gap-2">
-          <select value={band} onChange={(e) => { setBand(e.target.value as typeof band); setSel(null); }} className="rounded-md border border-line bg-sunk px-2 py-1 text-[11px] text-ink outline-none">
-            <option value="employee_band">Employees</option>
-            <option value="revenue_band">Revenue</option>
-          </select>
+          <DimSelect value={band} onChange={(v) => { setBand(v); setSel(null); }} />
           <span className="tabular-nums text-[11px] text-faint">{fmtInt(calls.length)} calls</span>
         </div>
       }
@@ -201,7 +221,7 @@ export function CallLanguageCard({ calls, accounts }: { calls: CallRecord[]; acc
         {g && (
           <div className="grid gap-5 p-4 md:grid-cols-2">
             <div>
-              <div className="mb-2 text-[11px] text-faint">Pains they raise (share of calls · vs all sizes)</div>
+              <div className="mb-2 text-[11px] text-faint">Pains they raise (share of calls · vs all calls)</div>
               <div className="space-y-1.5">
                 {g.pains.slice(0, 6).map((p) => (
                   <div key={p.label} className="grid grid-cols-[minmax(0,1fr)_90px] items-center gap-2 text-[12px]">
@@ -238,7 +258,7 @@ export function CallLanguageCard({ calls, accounts }: { calls: CallRecord[]; acc
           </div>
         )}
       </div>
-      <p className="border-t border-line px-4 py-2.5 text-[11px] text-faint">Only the prospect&apos;s side of each call is mined. Green = this size raises the pain noticeably more than average. Use it to write the next sequence for that band in their words.</p>
+      <p className="border-t border-line px-4 py-2.5 text-[11px] text-faint">Only the prospect&apos;s side of each call is mined. Green = this group raises the pain noticeably more than average. Use it to write the next sequence for that group in their words.</p>
     </Card>
   );
 }

@@ -264,7 +264,7 @@ export default function Sandbox() {
               })}
             </div>
             <div className="text-[10.5px] text-faint">
-              Rules: zero banned phrases · ≤ {WORD_LIMIT} words (target {TARGET_RANGE[0]}–{TARGET_RANGE[1]}) · exactly one question · must reference a verified evidence term. Amber = standard output hit, red = guardrailed hit.
+              Rules: zero banned phrases · no AI tells (dashes, "not X, it's Y", lists of three, AI vocabulary) · ≤ {WORD_LIMIT} words (target {TARGET_RANGE[0]}–{TARGET_RANGE[1]}) · exactly one question · must reference a verified evidence term. Amber = standard output hit, red = guardrailed hit.
             </div>
           </div>
         </Card>

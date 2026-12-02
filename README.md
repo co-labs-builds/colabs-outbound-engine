@@ -12,6 +12,22 @@ What is in this module:
 
 Demo mode is synthetic and runs with no keys. Live mode reads one database fed by every outbound tool (see below).
 
+## Set it up with Claude
+
+The fastest way to get this running on your stack: clone the repo, open it in [Claude Code](https://claude.com/claude-code), and say **"set up outbound"**.
+
+Claude runs the setup the way a consultant would:
+
+1. **Discovery.** Short rounds of questions about your offer, buyers, tools, sending setup and team. If your CRM, docs or other tools are connected to the session, it reads them instead of asking. If they aren't, it offers to connect them or walks you through setting them up.
+2. **Plan.** You approve it before anything in your tools changes.
+3. **Build.** Environment, database, keys, webhooks, relays for tools that don't connect directly, and history import.
+4. **Proof.** One test prospect goes through the whole loop, from send to reply to meeting to call.
+5. **Hand-off.** A personal `MY_SETUP.md` with your tagging convention, reply buckets and a 30-day plan.
+
+Keys never go through chat. Your answers and brand notes stay in gitignored files. The skill lives in `.claude/skills/setup-outbound/`.
+
+Prefer to do it by hand? Everything below covers it.
+
 ```bash
 npm install
 npm run dev        # http://localhost:3007

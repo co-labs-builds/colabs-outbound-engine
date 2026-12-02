@@ -38,6 +38,8 @@ export interface Account {
   open_roles: number | null;
   research_confidence: "high" | "medium" | "low";
   researched_at: string;
+  /** Installer-defined fit attributes (ensemble.config.json → fit.dimensions), already banded. */
+  custom?: Record<string, string>;
 }
 
 export interface SendEvent {
@@ -83,6 +85,8 @@ export interface SendEvent {
   site_visit?: boolean;
   /** Channels used on this person up to and including this send, e.g. "Email + LinkedIn" */
   channel_mix?: string;
+  /** Who sent it: the rep's inbox or LinkedIn account. Lets results be read per rep and keeps rep skill from masquerading as an ingredient. */
+  sender?: string;
   /** Total touches on this person before this one, any channel */
   prior_touches?: number;
   meeting_held?: boolean;

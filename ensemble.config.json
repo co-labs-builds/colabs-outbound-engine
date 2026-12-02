@@ -1,0 +1,102 @@
+{
+  "_about": "Your settings for the outbound engine. The setup skill fills this in with you; edit it anytime and restart the app. Leave a value null to use the default. If your fork is public, these settings are public too.",
+  "writing": {
+    "voice": "Plain, direct, peer to peer. Short sentences. Sounds like one person writing to another, not a brand.",
+    "wordLimit": 75,
+    "targetRange": [
+      25,
+      55
+    ],
+    "questions": 1,
+    "extraBannedPhrases": [],
+    "allowedPhrases": [],
+    "aiTells": {
+      "emDash": true,
+      "notXButY": true,
+      "triads": true,
+      "aiVocabulary": true,
+      "fillerPhrases": true,
+      "hedging": true,
+      "exclamation": true,
+      "rhetoricalSetups": true
+    }
+  },
+  "fit": {
+    "_about": "Your list should already be qualified. These are the attributes you want to test inside it, to find which kinds of qualified buyers respond best. Send each from Clay as a column named <key> or fit_<key>. segmentBy is what the playbook writes separate rules for: employee_band, revenue_band, funding_stage, industry, or fit_<key>.",
+    "segmentBy": "employee_band",
+    "dimensions": [],
+    "matchOn": [],
+    "_matchOnAbout": "Order the engine uses to find lookalike prospects for each new prospect's ingredient mix, most important first. Empty = function, seniority, icp (persona), segmentBy, your fit dimensions, industry. When there aren't enough lookalikes, the last one is dropped first.",
+    "_examples": [
+      {
+        "key": "locations",
+        "label": "Number of locations",
+        "type": "number",
+        "bands": [
+          1,
+          5,
+          20
+        ]
+      },
+      {
+        "key": "uses_shopify",
+        "label": "Uses Shopify",
+        "type": "boolean"
+      },
+      {
+        "key": "buyer_motion",
+        "label": "Sales motion",
+        "type": "category",
+        "order": [
+          "Self-serve",
+          "Sales-led",
+          "Hybrid"
+        ]
+      }
+    ]
+  },
+  "qualification": {
+    "_about": "Optional list check, not a gate. Your list should already be qualified; this flags anything that slipped through (returned by the Clay endpoint as qualified: yes / no / unknown).",
+    "employees": {
+      "min": null,
+      "max": null
+    },
+    "revenueUsd": {
+      "min": null,
+      "max": null
+    },
+    "fundingStages": [],
+    "industries": [],
+    "excludeIndustries": [],
+    "titleKeywords": [],
+    "excludeTitleKeywords": [],
+    "notes": ""
+  },
+  "verdicts": {
+    "scaleMeetingRate": 1.5,
+    "trapReplyRate": 7.5,
+    "trapMeetingRate": 1.0,
+    "killReplyDropPts": 1.5
+  },
+  "kpis": {
+    "startFrom": "baseline",
+    "baseline": {
+      "replyRate": null,
+      "meetingRate": null,
+      "showRate": null,
+      "meetingsHeldPerMonth": null,
+      "measuredAt": null
+    },
+    "targets": {
+      "replyRate": null,
+      "meetingRate": null,
+      "showRate": null,
+      "meetingsHeldPerMonth": null
+    }
+  },
+  "review": {
+    "cadence": "weekly",
+    "day": "Monday",
+    "owner": ""
+  }
+}

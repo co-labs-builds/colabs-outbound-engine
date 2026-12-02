@@ -9,7 +9,10 @@ import { NextResponse } from "next/server";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { PROSPECTS } from "@/data/mockExperiments";
-import { dedupeGate, extractSignals, guardrailedOutput, lintCopy, sanitizeHtml, canonicalKeys } from "@/lib/engine";
+import { dedupeGate, extractSignals, guardrailedOutput, humanize, lintCopy, sanitizeHtml, canonicalKeys } from "@/lib/engine";
+import { qualify } from "@/lib/qualify";
+import { CONFIG, fitValue } from "@/lib/config";
+import { segmentOf } from "@/lib/insights";
 import { findDuplicate } from "@/lib/server/hubspot";
 import { bumpStat, getSecret } from "@/lib/server/store";
 import { ingestAuthorized } from "@/lib/server/auth";
@@ -18,7 +21,8 @@ import { employeeBand, firmographicsFromText, normalizeFundingStage, normalizeIn
 import type { Account } from "@/lib/schema";
 import { llmOpener } from "@/lib/server/synth";
 import { briefFor, type Brief } from "@/lib/playbook";
-import { currentPlaybook } from "@/lib/server/playbook";
+import { currentPlaybook, currentRows } from "@/lib/server/playbook";
+import { buildMix, type Mix } from "@/lib/mix";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -111,6 +115,10 @@ export async function POST(req: Request) {
     open_roles: parseNumberish(b.open_roles),
     research_confidence: sig.research_confidence,
     researched_at: new Date().toISOString(),
+    // Installer-defined fit columns from Clay: send each as `<key>` or `fit_<key>`.
+    custom: Object.fromEntries(
+      CONFIG.fit.dimensions.map((d) => [d.key, fitValue(d, (b as Record<string, unknown>)[d.key] ?? (b as Record<string, unknown>)[`fit_${d.key}`])] as const).filter(([, v]) => v),
+    ),
   };
   if (keys.root_domain) {
     try {
@@ -120,8 +128,13 @@ export async function POST(req: Request) {
     }
   }
 
+  const fit = qualify({ employees: account.employee_count, revenueUsd: account.annual_revenue_usd, fundingStage: account.funding_stage, industry: account.industry, title: s("title") || s("job_title") });
   const base = {
     duplicate,
+    qualified: fit.qualified === null ? "unknown" : fit.qualified ? "yes" : "no",
+    qualification_reasons: fit.reasons.join("; "),
+    fit_segment: segmentOf(account),
+    fit_values: Object.entries(account.custom ?? {}).map(([k, v]) => `${k}: ${v}`).join("; "),
     employee_count: account.employee_count,
     employee_band: account.employee_band,
     annual_revenue_usd: account.annual_revenue_usd,
@@ -153,22 +166,36 @@ export async function POST(req: Request) {
   const prospect = { firstName: s("first_name") || "there", company: s("company") || keys.root_domain };
   // Playbook memory: what has booked and held meetings for companies this size.
   let brief: Brief | null = null;
+  // Lookalike mix: the best ingredient mix for prospects like this one, and the mixes that failed for them.
+  let mix: Mix | null = null;
   try {
     const pb = await currentPlaybook();
     if (pb) brief = briefFor(pb, account);
+    const rows = await currentRows();
+    if (rows.length) mix = buildMix(rows, { title: s("title") || s("job_title"), persona: s("persona") || s("icp"), account });
   } catch {
     /* no database yet: write without it */
   }
-  const local = guardrailedOutput(sig, prospect, brief ? { angle: brief.preferAngle, avoidAngles: brief.avoid.filter((r) => r.dim === "angle").map((r) => r.value) } : undefined);
+  const mixAngle = mix?.use.find((u) => u.ingredient === "angle")?.value;
+  const avoidAngles = [...(brief?.avoid.filter((r) => r.dim === "angle").map((r) => r.value) ?? []), ...(mix?.avoid.filter((a) => a.ingredient === "angle").map((a) => a.value) ?? [])];
+  const local = guardrailedOutput(sig, prospect, brief || mix ? { angle: mixAngle ?? brief?.preferAngle, avoidAngles } : undefined);
   let opener = local.opener;
   let hook = local.personalization_hook;
   let engine = "local";
   if (b.use_llm === true || s("use_llm") === "true") {
     try {
-      const llm = await llmOpener({ prospect, signals: { ...sig, evidence_quotes: undefined }, evidence: sig.evidence_quotes, playbook: brief?.prompt });
-      const lint = lintCopy(llm.recommended_opening, local.evidence_terms);
+      const ask = { prospect, signals: { ...sig, evidence_quotes: undefined }, evidence: sig.evidence_quotes, playbook: [mix?.prompt, brief?.prompt].filter(Boolean).join("\n\n") || undefined };
+      let llm = await llmOpener(ask);
+      let draft = humanize(llm.recommended_opening);
+      let lint = lintCopy(draft, local.evidence_terms);
+      // One rewrite with the checker's exact issues before falling back to the local engine.
+      if (!lint.pass) {
+        llm = await llmOpener({ ...ask, previous: draft, feedback: lint.issues.map((i) => i.message) });
+        draft = humanize(llm.recommended_opening);
+        lint = lintCopy(draft, local.evidence_terms);
+      }
       if (lint.pass) {
-        opener = llm.recommended_opening;
+        opener = draft;
         hook = llm.personalization_hook || hook;
         engine = llm.model;
       } else {
@@ -186,13 +213,19 @@ export async function POST(req: Request) {
     personalization_hook: hook,
     workflow_gap: local.workflow_gap,
     recommended_opening: lint.pass ? opener : "",
+    draft_status: lint.pass ? "ready" : "needs_rewrite",
     opener_word_count: lint.words,
     lint_pass: lint.pass,
+    ai_tells: lint.aiTellHits.map((h) => h.label).join("; "),
     lint_issues: lint.issues.map((i) => i.message).join("; "),
     engine,
     opener_angle: local.angle,
     playbook_version: brief?.version ?? "",
     playbook_segment: brief?.segment ?? "",
     playbook_rules: brief ? brief.do.map((r) => r.text).join("; ") : "",
+    mix_matched_on: mix ? mix.matchedOn.map((m) => `${m.label}: ${m.value}`).join("; ") || "everyone (not enough lookalikes yet)" : "",
+    mix_sample: mix?.cohorts.at(-1)?.sends ?? 0,
+    mix_use: mix ? mix.use.map((u) => `${u.label}: ${u.value} (${u.lift.toFixed(1)}×, n=${u.n})`).join("; ") : "",
+    mix_avoid: mix ? mix.avoid.map((a) => `${a.label}: ${a.value} (${a.lift.toFixed(1)}×, n=${a.n}${a.override ? `; ${a.override}` : ""})`).join("; ") : "",
   });
 }

@@ -27,6 +27,18 @@ const CHANNEL_LABEL = { email: "Email", linkedin: "LinkedIn", whatsapp: "WhatsAp
 const sendChannel = (c: string) => (c === "linkedin" || c === "whatsapp" ? c : "email");
 const ASSET_LINK = /\/a\/([a-z0-9]{6,16})\b/i;
 
+/**
+ * Campaign naming convention: "Persona · Angle · Proof" (also accepts " | ").
+ * Not " / ", because personas like "Founder / CEO" contain it.
+ * Lets tools that only send a campaign name (EmailBison, Lemlist, HeyReach) still tag
+ * every send with its persona and angle. Explicit meta.icp / meta.angle always win.
+ */
+export function parseCampaignName(name: string): { icp?: string; angle?: string; proof?: string } {
+  const parts = name.split(/\s+[·|]\s+/).map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2) return {};
+  return { icp: parts[0], angle: parts[1], proof: parts[2] };
+}
+
 export interface TimelineMeta {
   touches: number;
   people: number;
@@ -85,11 +97,12 @@ export function buildFromTouches(
       const asset = assets.get(assetId);
       const channelsSoFar = new Set<string>(list.filter((y) => t(y) <= start && (SEND_TYPES.has(y.type) || y.type === "li_connect_sent")).map((y) => CHANNEL_LABEL[sendChannel(y.channel)]));
       const title = x.title || profile.title;
+      const named = parseCampaignName(x.campaign_name);
       const s: SendEvent = {
         send_id: x.id,
         experiment_id: x.campaign_id || x.campaign_name || "untagged",
         variant: (x.meta.variant as string) || x.campaign_name || "untagged",
-        icp: (x.meta.icp as string) || "untagged",
+        icp: (x.meta.icp as string) || named.icp || "untagged",
         root_domain: profile.domain,
         contact_key: person,
         sent_at: x.occurred_at,
@@ -101,12 +114,12 @@ export function buildFromTouches(
         subject_words: fp.subject_words,
         word_count: fp.word_count,
         question_count: fp.question_count,
-        angle: (x.meta.angle as string) || fp.angle,
+        angle: (x.meta.angle as string) || named.angle || fp.angle,
         framework: (x.meta.framework as string) || fp.framework,
         cta_type: (x.meta.cta_type as string) || fp.cta_type,
         personalization_depth: fp.personalization_depth,
         cliche_hits: fp.cliche_hits,
-        attachment_type: asset ? asset.label : (x.meta.attachment_type as string) || "None",
+        attachment_type: asset ? asset.label : (x.meta.attachment_type as string) || named.proof || "None",
         attachment_pain: asset ? asset.pain || "Untagged" : (x.meta.attachment_pain as string) || ((x.meta.attachment_type as string) ? "Untagged" : "None"),
         replied: false,
         positive: false,
@@ -118,6 +131,7 @@ export function buildFromTouches(
         asset_viewed: false,
         li_connected: list.some((y) => y.type === "li_connect_accepted" && t(y) <= start),
         site_visit: false,
+        sender: String(x.meta.sender ?? x.meta.sender_email ?? x.meta.owner ?? x.meta.account_id ?? "").toLowerCase() || "Unknown",
         channel_mix: ["Email", "LinkedIn", "WhatsApp"].filter((c) => channelsSoFar.has(c)).join(" + ") || "Email",
         prior_touches: list.filter((y) => t(y) < start && (SEND_TYPES.has(y.type) || y.type === "li_connect_sent")).length,
         meeting_held: false,

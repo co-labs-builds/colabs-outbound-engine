@@ -5,4 +5,8 @@ next-env.d.ts
 *.tsbuildinfo
 .ensemble
 .netlify
-.claude
+.claude/*
+!.claude/skills/
+context/
+MY_SETUP.md
+.mcp.json

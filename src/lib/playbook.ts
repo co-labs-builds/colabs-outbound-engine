@@ -8,7 +8,8 @@
  * until there's enough data, then they show up on their own.
  */
 import type { Dataset } from "./schema";
-import { DIMENSIONS, GOALS, callLanguageBy, cut, joinDataset, replyLanguage, type Confidence, type Dimension, type Goal, type Row } from "./insights";
+import { DIMENSIONS, GOALS, SEGMENT_DIM, callLanguageBy, cut, joinDataset, replyLanguage, segmentOf, type Confidence, type Dimension, type Goal, type Row } from "./insights";
+import type { Account } from "./schema";
 import { fnv1a } from "./engine";
 
 export interface Evidence {
@@ -169,10 +170,14 @@ export function buildPlaybook(d: Dataset, opts: { builtAt?: string } = {}): Play
   const objections = [...objCounts.entries()].map(([k, n]) => ({ label: OBJ_LABEL[k] ?? k, share: replied.length ? n / replied.length : 0 })).sort((a, b) => b.share - a.share);
 
   const calls = d.calls ?? [];
-  const callLang = calls.length ? callLanguageBy(calls, d.accounts, "employee_band") : [];
-  const bandDim = DIMENSIONS.find((x) => x.id === "employee_band")!;
+  const callLang = calls.length ? callLanguageBy(calls, d.accounts, SEGMENT_DIM.id) : [];
+  const bandDim = SEGMENT_DIM;
   const segMin = 40;
-  const segments: SegmentPlay[] = (bandDim.order ?? [])
+  // Fixed order when the dimension has one; otherwise the values seen in the data, most common first.
+  const seen = new Map<string, number>();
+  for (const r of rows) { const v = bandDim.get(r); seen.set(v, (seen.get(v) ?? 0) + 1); }
+  const segOrder = bandDim.order ?? [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([v]) => v).slice(0, 12);
+  const segments: SegmentPlay[] = segOrder
     .filter((b) => b !== "Unknown")
     .map((band) => {
       const sub = rows.filter((r) => bandDim.get(r) === band);
@@ -277,8 +282,10 @@ export interface Brief {
 
 const x = (n: number) => `${n.toFixed(1)}×`;
 
-export function briefFor(pb: Playbook, account?: { employee_band?: string } | null): Brief {
-  const seg = account?.employee_band ? pb.segments.find((s) => s.band === account.employee_band) ?? null : null;
+/** `account` = the prospect's company; `segmentValue` overrides it (the UI picks a segment directly). */
+export function briefFor(pb: Playbook, account?: Partial<Account> | null, segmentValue?: string): Brief {
+  const value = segmentValue ?? (account ? segmentOf(account as Account) : "");
+  const seg = value && value !== "Unknown" ? pb.segments.find((s) => s.band === value) ?? null : null;
   const segRules = seg?.status === "too early" ? [] : seg?.rules ?? [];
   // Segment rules win; global rules fill in the levers the segment hasn't settled.
   const covered = new Set(segRules.map((r) => r.dim));
@@ -289,7 +296,7 @@ export function briefFor(pb: Playbook, account?: { employee_band?: string } | nu
 
   const lines: string[] = [];
   lines.push(`Playbook v${pb.version}, learned from ${pb.stats.sends.toLocaleString("en-US")} sends and ${pb.stats.booked} booked meetings (${pb.maturity.label.toLowerCase()}).`);
-  if (seg) lines.push(`This prospect: ${seg.band} employees (${seg.status === "too early" ? "not enough data for this size yet, using overall rules" : `${seg.status} for this size`}).`);
+  if (seg) lines.push(`This prospect: ${SEGMENT_DIM.id === "employee_band" ? `${seg.band} employees` : `${SEGMENT_DIM.label.toLowerCase()} ${seg.band}`} (${seg.status === "too early" ? "not enough data for this segment yet, using overall rules" : `${seg.status} for this segment`}).`);
   if (doRules.length) lines.push("Do:", ...doRules.map((r) => `- ${r.text} (${x(r.ev.lift)} ${goalWord}, n=${r.ev.n})`));
   if (avoidRules.length) lines.push("Avoid:", ...avoidRules.map((r) => `- ${r.text} (${x(r.ev.lift)} ${goalWord}, n=${r.ev.n})`));
   const objections = seg?.objections.length ? seg.objections : pb.objections.slice(0, 2).map((o) => o.label);

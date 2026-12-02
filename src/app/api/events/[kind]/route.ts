@@ -18,7 +18,7 @@ import { TOUCH_TYPES, makeTouch, type TouchType } from "@/lib/touches";
 export const dynamic = "force-dynamic";
 
 const ALIAS: Record<string, TouchType> = { send: "email_sent", reply: "email_replied", meeting: "meeting_booked" };
-const META_KEYS = ["variant", "icp", "angle", "framework", "cta_type", "attachment_type", "attachment_pain", "asset_id", "classification", "segments", "send_id", "user_agent"];
+const META_KEYS = ["sender", "variant", "icp", "angle", "framework", "cta_type", "attachment_type", "attachment_pain", "asset_id", "classification", "segments", "send_id", "user_agent"];
 
 function str(b: Record<string, unknown>, ...keys: string[]) {
   for (const k of keys) if (b[k] !== undefined && b[k] !== null && String(b[k]).trim()) return String(b[k]).trim();

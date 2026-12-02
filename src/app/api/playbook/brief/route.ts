@@ -1,6 +1,7 @@
 /**
- * GET /api/playbook/brief?employees=140   (or ?employee_band=51–200)
- * The rules for one prospect's company size, as structured fields and as a
+ * GET /api/playbook/brief?employees=140   (or ?employee_band=51–200, or ?segment=<value> when
+ * fit.segmentBy is set to another dimension, e.g. ?segment=Healthcare)
+ * The rules for one prospect's segment, as structured fields and as a
  * ready-to-paste prompt block for any LLM step (n8n, Clay AI column, sequencer).
  */
 import { NextResponse } from "next/server";
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
   try {
     const pb = await currentPlaybook();
     if (!pb) return NextResponse.json({ brief: null, note: "No outbound data yet. The playbook builds itself once sends and replies arrive." });
-    return NextResponse.json({ brief: briefFor(pb, { employee_band: band || undefined }) });
+    return NextResponse.json({ brief: briefFor(pb, { employee_band: band || undefined }, q.get("segment") || undefined) });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Failed" }, { status: 500 });
   }

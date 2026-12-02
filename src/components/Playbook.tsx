@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BookMarked, History, PenLine, Users } from "lucide-react";
+import { BookMarked, FlaskConical, History, PenLine, Users } from "lucide-react";
 import { getDemoDataset } from "@/data/deepDataset";
 import { SAMPLE_JOB_POSTS } from "@/data/sampleJobPosts";
 import { extractSignals, guardrailedOutput, sanitizeHtml } from "@/lib/engine";
 import { fmtInt } from "@/lib/metrics";
+import { SEGMENT_DIM, joinDataset } from "@/lib/insights";
+import { buildMix } from "@/lib/mix";
 import { briefFor, buildPlaybook, playbookTimeline, type Change, type Rule } from "@/lib/playbook";
 import type { Dataset } from "@/lib/schema";
 import { Badge, Card, StatRow, cx, type Tone } from "./ui";
@@ -44,6 +46,9 @@ function RuleLine({ r, goal }: { r: Rule; goal: string }) {
  * The memory the opener writer reads. Rebuilt from every reply, booking,
  * show-up and call, so it gets tighter as data comes in.
  */
+/** "company size" for the default; the installer's own label otherwise. */
+const SEG_NAME = SEGMENT_DIM.id === "employee_band" ? "company size" : SEGMENT_DIM.label.toLowerCase();
+
 export default function Playbook({ dataset, live = false }: { dataset?: Dataset; live?: boolean }) {
   const d = useMemo(() => dataset ?? getDemoDataset(), [dataset]);
   const pb = useMemo(() => buildPlaybook(d), [d]);
@@ -60,9 +65,18 @@ export default function Playbook({ dataset, live = false }: { dataset?: Dataset;
       .catch(() => setStored([]));
   }, [live]);
 
+  const rows = useMemo(() => joinDataset(d), [d]);
+  const [mixTitle, setMixTitle] = useState("VP of Sales");
+  const [mixSeg, setMixSeg] = useState<string>(() => pb.segments[0]?.band ?? "");
+  const mix = useMemo(() => {
+    // An account that sits in the chosen segment, read through the same dimension the playbook uses.
+    const account = SEGMENT_DIM.id.startsWith("fit_") ? { custom: { [SEGMENT_DIM.id.slice(4)]: mixSeg } } : { [SEGMENT_DIM.id]: mixSeg };
+    return buildMix(rows, { title: mixTitle, account });
+  }, [rows, mixTitle, mixSeg]);
+
   const goalWord = pb.goal === "held" ? "held" : "booked";
   const seg = pb.segments.find((s) => s.band === band);
-  const brief = useMemo(() => briefFor(pb, { employee_band: band }), [pb, band]);
+  const brief = useMemo(() => briefFor(pb, null, band), [pb, band]);
 
   const sample = SAMPLE_JOB_POSTS.find((s) => s.id === sampleId)!;
   const openers = useMemo(() => {
@@ -131,7 +145,7 @@ export default function Playbook({ dataset, live = false }: { dataset?: Dataset;
       )}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
-        <Card title="Rules for every company size" icon={<BookMarked size={14} />}>
+        <Card title={`Rules for every ${SEG_NAME}`} icon={<BookMarked size={14} />}>
           <div className="p-4">
             <ul className="divide-y divide-line">{pb.rules.filter((r) => r.kind === "do").slice(0, 8).map((r) => <RuleLine key={r.id} r={r} goal={goalWord} />)}</ul>
             <div className="mt-4 text-[12px] font-medium text-dim">Avoid</div>
@@ -146,11 +160,11 @@ export default function Playbook({ dataset, live = false }: { dataset?: Dataset;
         </Card>
 
         <Card
-          title="By company size"
+          title={`By ${SEG_NAME}`}
           icon={<Users size={14} />}
           right={
             <select value={band} onChange={(e) => setBand(e.target.value)} className="rounded-md border border-line bg-sunk px-2 py-1 text-[12px] text-ink">
-              {pb.segments.map((s) => <option key={s.band} value={s.band}>{s.band} employees</option>)}
+              {pb.segments.map((s) => <option key={s.band} value={s.band}>{s.band}{SEGMENT_DIM.id === "employee_band" ? " employees" : ""}</option>)}
             </select>
           }
         >
@@ -179,7 +193,57 @@ export default function Playbook({ dataset, live = false }: { dataset?: Dataset;
       </div>
 
       <Card
-        title={`What the opener writer gets for a ${band}-employee company`}
+        title="Recipe for one prospect"
+        icon={<FlaskConical size={14} />}
+        right={
+          <div className="flex items-center gap-2">
+            <input value={mixTitle} onChange={(e) => setMixTitle(e.target.value)} placeholder="Job title" className="w-40 rounded-md border border-line bg-sunk px-2 py-1 text-[12px] text-ink outline-none" />
+            <select value={mixSeg} onChange={(e) => setMixSeg(e.target.value)} className="rounded-md border border-line bg-sunk px-2 py-1 text-[12px] text-ink">
+              {pb.segments.map((s) => <option key={s.band} value={s.band}>{s.band}{SEGMENT_DIM.id === "employee_band" ? " employees" : ""}</option>)}
+            </select>
+          </div>
+        }
+      >
+        <div className="space-y-4 p-4">
+          <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-dim">
+            <span className="text-faint">Learned from</span>
+            {mix.cohorts.map((c, i) => (
+              <span key={c.name} className="flex items-center gap-1.5">
+                {i > 0 && <span className="text-faint">›</span>}
+                <span className={cx("rounded-md border px-2 py-0.5", i === mix.cohorts.length - 1 ? "border-accent/50 text-ink" : "border-line")}>{c.name} <span className="tabular-nums text-faint">{fmtInt(c.sends)} sends</span></span>
+              </span>
+            ))}
+          </div>
+          <div className="grid gap-5 md:grid-cols-2">
+            <div>
+              <div className="mb-2 text-[12px] font-medium text-good">Use</div>
+              {mix.use.length ? (
+                <ul className="space-y-2">{mix.use.map((u) => (
+                  <li key={u.ingredient} className="text-[12.5px]">
+                    <div className="flex justify-between gap-3"><span className="text-ink">{u.label}: {u.value}</span><span className="tabular-nums text-good">{u.lift.toFixed(1)}×</span></div>
+                    <div className="text-[11px] text-faint">n={fmtInt(u.n)} · from {u.from}{u.override ? ` · ${u.override}` : ""}{u.repSkew ? ` · caution: ${u.repSkew}` : ""}</div>
+                  </li>))}
+                </ul>
+              ) : <p className="text-[12px] text-faint">Nothing has cleared the bar for prospects like this yet.</p>}
+            </div>
+            <div>
+              <div className="mb-2 text-[12px] font-medium text-bad">Never use</div>
+              {mix.avoid.length ? (
+                <ul className="space-y-2">{mix.avoid.map((a) => (
+                  <li key={a.ingredient + a.value} className="text-[12.5px]">
+                    <div className="flex justify-between gap-3"><span className="text-ink">{a.label}: {a.value}</span><span className="tabular-nums text-bad">{a.lift.toFixed(1)}×</span></div>
+                    <div className="text-[11px] text-faint">n={fmtInt(a.n)} · from {a.from}{a.override ? ` · ${a.override}` : ""}</div>
+                  </li>))}
+                </ul>
+              ) : <p className="text-[12px] text-faint">No mix has clearly failed for prospects like this yet.</p>}
+            </div>
+          </div>
+          <p className="text-[12px] text-faint">Every new prospect gets this check before drafting. The engine finds past prospects who match on role, then on {SEG_NAME} and your fit attributes, widening only when there aren&apos;t enough lookalikes. The closest group with a clear answer wins, so a mix that works for VPs in general but fails at companies like this one gets blocked. Lift is against that group&apos;s own average. Tools can fetch it from <code className="font-mono">/api/playbook/mix?title=…</code>.</p>
+        </div>
+      </Card>
+
+      <Card
+        title={SEGMENT_DIM.id === "employee_band" ? `What the opener writer gets for a ${band}-employee company` : `What the opener writer gets for ${SEGMENT_DIM.label.toLowerCase()}: ${band}`}
         icon={<PenLine size={14} />}
         right={
           <select value={sampleId} onChange={(e) => setSampleId(e.target.value)} className="rounded-md border border-line bg-sunk px-2 py-1 text-[12px] text-ink">

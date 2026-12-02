@@ -6,6 +6,8 @@
  * production pipeline behave identically.
  */
 
+import { CONFIG, type AiTellId } from "./config";
+
 /* ------------------------------------------------------------------ */
 /* Step A — HTML sanitizer & token reducer                             */
 /* ------------------------------------------------------------------ */
@@ -289,7 +291,7 @@ export function dedupeGate(candidate: RawIdentity, existing: RawIdentity[]): Ded
 /* Step C — guardrail linter                                           */
 /* ------------------------------------------------------------------ */
 
-export const BANNED_PHRASES: Array<{ label: string; re: RegExp }> = [
+const DEFAULT_BANNED: Array<{ label: string; re: RegExp }> = [
   { label: "saw", re: /\bsaw\b/gi },
   { label: "curious", re: /\bcurious\b/gi },
   { label: "quick", re: /\bquick(?:ly)?\b/gi },
@@ -306,11 +308,51 @@ export const BANNED_PHRASES: Array<{ label: string; re: RegExp }> = [
   { label: "leverage", re: /\bleverag(?:e|ing)\b/gi },
 ];
 
-export const WORD_LIMIT = 75;
-export const TARGET_RANGE: [number, number] = [25, 55];
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+
+/** Defaults minus anything the installer allowed, plus anything they banned (ensemble.config.json → writing). */
+export const BANNED_PHRASES: Array<{ label: string; re: RegExp }> = [
+  ...DEFAULT_BANNED.filter((b) => !CONFIG.writing.allowedPhrases.includes(b.label.toLowerCase())),
+  ...CONFIG.writing.extraBannedPhrases.map((p) => ({ label: p, re: new RegExp(`(?<![\\w'])${escapeRe(p)}(?![\\w'])`, "gi") })),
+];
+
+export const WORD_LIMIT = CONFIG.writing.wordLimit;
+export const TARGET_RANGE: [number, number] = CONFIG.writing.targetRange;
+export const QUESTIONS_REQUIRED = CONFIG.writing.questions;
+
+/* ------------------------------------------------------------------ */
+/* AI tells: the patterns that make a draft read as machine-written     */
+/* ------------------------------------------------------------------ */
+
+export const AI_TELLS: Array<{ id: AiTellId; label: string; re: RegExp }> = [
+  // Em and en dashes used as a pause or a reveal. Plain commas and periods read as human.
+  { id: "emDash", label: "dash used as a pause (— or –)", re: /\s?[—–]\s?|\s--\s/g },
+  // "It's not X, it's Y" / "not just X but Y" / "X, not Y."
+  { id: "notXButY", label: "\"not X, it's Y\" contrast", re: /\bnot (?:just|only|simply|merely)\b[^.?!]{1,60}?\b(?:but|it'?s|it is)\b|\b(?:(?:it'?s|this is|that'?s) not|(?:it|this|that) isn'?t)\b[^.?!,;—–]{1,40}(?:[,;]|\s[—–])\s*(?:it'?s|this is|that'?s)\b|\b(?:isn'?t|aren'?t|wasn'?t) (?:about|just)\b[^.?!]{1,50}?\b(?:it'?s|they'?re|it was) about\b|,\s+not\s+[^,.?!]{1,30}[.?!]/gi },
+  // Lists of exactly three ("fast, simple, and reliable") and three clipped fragments ("Faster. Cheaper. Better.").
+  { id: "triads", label: "list of three", re: /\b[\w'-]+(?:\s[\w'-]+){0,2},\s+[\w'-]+(?:\s[\w'-]+){0,2},?\s+(?:and|or)\s+[\w'-]+|(?:^|[.?!]\s+)(?:[A-Z][\w'-]*\.\s+){2}[A-Z][\w'-]*\./g },
+  { id: "aiVocabulary", label: "AI vocabulary", re: /\b(?:delve|delving|landscape|tapestry|pivotal|crucial|seamless(?:ly)?|robust|elevate|unlock|empower(?:ing)?|streamlin(?:e|ing)|cutting[- ]edge|game[- ]changing|ever[- ]evolving|fast[- ]paced|holistic|transformative|supercharge|harness|realm|deep dive|navigate the|foster(?:ing)?|testament|underscores?|showcas(?:e|ing)|additionally|moreover|furthermore|in today's)\b/gi },
+  { id: "fillerPhrases", label: "filler phrase", re: /\b(?:it'?s worth noting|it is important to note|in order to|due to the fact|at the end of the day|needless to say|i wanted to|just checking in|i hope you'?re (?:doing )?well|hope all is well)\b/gi },
+  { id: "hedging", label: "hedging", re: /\b(?:could potentially|might possibly|may potentially|perhaps|arguably|to some extent|in some ways)\b/gi },
+  { id: "exclamation", label: "exclamation mark", re: /!/g },
+  { id: "rhetoricalSetups", label: "rhetorical setup", re: /\b(?:here'?s the thing|the best part\?|the result\?|the kicker|let that sink in|imagine if|what if i told you|the truth is|spoiler|plot twist)\b/gi },
+];
+
+export const ACTIVE_AI_TELLS = AI_TELLS.filter((t) => CONFIG.writing.aiTells[t.id]);
+
+/**
+ * Mechanical fixes only: dashes become commas, exclamation marks become periods.
+ * Anything structural (a triad, a "not X, it's Y") is left for a rewrite, then re-checked.
+ */
+export function humanize(copy: string): string {
+  let out = copy;
+  if (CONFIG.writing.aiTells.emDash) out = out.replace(/\s*[—–]\s*|\s--\s/g, ", ").replace(/,\s*,/g, ",").replace(/,\s*([.?])/g, "$1");
+  if (CONFIG.writing.aiTells.exclamation) out = out.replace(/!+/g, ".");
+  return out;
+}
 
 export interface LintIssue {
-  kind: "banned" | "length" | "question" | "evidence";
+  kind: "banned" | "length" | "question" | "evidence" | "ai_tell";
   message: string;
 }
 
@@ -318,7 +360,9 @@ export interface LintReport {
   words: number;
   questions: number;
   bannedHits: { label: string; count: number }[];
+  aiTellHits: { id: AiTellId; label: string; examples: string[] }[];
   issues: LintIssue[];
+  /** True only when every check passes: this is what marks a draft ready to send. */
   pass: boolean;
   /** 0–100, higher is cleaner. */
   score: number;
@@ -334,17 +378,19 @@ export function lintCopy(copy: string, evidence: string[] = []): LintReport {
   const bannedHits = BANNED_PHRASES.map(({ label, re }) => ({ label, count: (copy.match(re) ?? []).length })).filter(
     (h) => h.count > 0,
   );
+  const aiTellHits = ACTIVE_AI_TELLS.map(({ id, label, re }) => ({ id, label, examples: [...copy.matchAll(new RegExp(re.source, re.flags))].map((m) => m[0].trim() || m[0]).slice(0, 3) })).filter((h) => h.examples.length > 0);
   const issues: LintIssue[] = [];
   for (const h of bannedHits) issues.push({ kind: "banned", message: `Banned cliché: "${h.label}"${h.count > 1 ? ` ×${h.count}` : ""}` });
-  if (words > WORD_LIMIT) issues.push({ kind: "length", message: `${words} words — over the ${WORD_LIMIT}-word cap` });
-  if (questions !== 1) issues.push({ kind: "question", message: questions === 0 ? "No question — needs exactly one" : `${questions} questions — needs exactly one` });
+  for (const h of aiTellHits) issues.push({ kind: "ai_tell", message: `AI tell, ${h.label}${h.examples[0] ? `: "${h.examples[0]}"` : ""}` });
+  if (words > WORD_LIMIT) issues.push({ kind: "length", message: `${words} words, over the ${WORD_LIMIT}-word cap` });
+  if (questions !== QUESTIONS_REQUIRED) issues.push({ kind: "question", message: `${questions} question${questions === 1 ? "" : "s"}, needs exactly ${QUESTIONS_REQUIRED}` });
   if (evidence.length) {
     const lower = copy.toLowerCase();
     const grounded = evidence.some((e) => lower.includes(e.toLowerCase()));
     if (!grounded) issues.push({ kind: "evidence", message: "No verified evidence term referenced" });
   }
-  const penalty = bannedHits.reduce((a, h) => a + h.count * 14, 0) + Math.max(0, words - WORD_LIMIT) * 1.2 + (questions !== 1 ? 12 : 0) + (issues.some((i) => i.kind === "evidence") ? 15 : 0);
-  return { words, questions, bannedHits, issues, pass: issues.length === 0, score: Math.max(0, Math.round(100 - penalty)) };
+  const penalty = bannedHits.reduce((a, h) => a + h.count * 14, 0) + aiTellHits.length * 10 + Math.max(0, words - WORD_LIMIT) * 1.2 + (questions !== QUESTIONS_REQUIRED ? 12 : 0) + (issues.some((i) => i.kind === "evidence") ? 15 : 0);
+  return { words, questions, bannedHits, aiTellHits, issues, pass: issues.length === 0, score: Math.max(0, Math.round(100 - penalty)) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -413,7 +459,7 @@ export function guardrailedOutput(sig: StructuredSignals, p: ProspectContext, pr
 
   const templates = [
     `${p.firstName}, ${p.company} is ${painPhrase} while running ${t1} and ${t2}. That combination usually means enrichment outgrows the table before the hire ramps. We build the layer underneath so the role starts on clean data. Is the ${t1} side owned by RevOps today, or by this hire?`,
-    `${p.firstName}, the ${sig.role_title} req reads like ${t1} plus ${t2} with ${painPhrase}. Most Series B teams we work with hit dedupe drift there first, not copy. Who decides what counts as a duplicate between ${t1} and ${t2} right now?`,
+    `${p.firstName}, the ${sig.role_title} req reads like ${t1} plus ${t2} with ${painPhrase}. Most Series B teams we work with hit dedupe drift there before copy becomes the problem. Who decides what counts as a duplicate between ${t1} and ${t2} right now?`,
     `${p.firstName}, ${painPhrase} on top of ${t1} tells me outbound volume is about to jump. We wired the same ${t1}-to-${t2} loop for a portfolio company last quarter and kept reply triage out of reps' inboxes. Where does a reply land today?`,
     `${p.firstName}, noting ${p.company} is ${painPhrase}. With ${t1} and ${t2} in the stack, the usual gap is ${gap.toLowerCase()}. We close that in about three weeks. Is that gap on this hire's first-90-day list?`,
   ];
@@ -427,14 +473,14 @@ export function guardrailedOutput(sig: StructuredSignals, p: ProspectContext, pr
   let attempts = 0;
   for (const i of order) {
     attempts++;
-    const draft = templates[i];
+    const draft = humanize(templates[i]);
     const lint = lintCopy(draft, evidence_terms);
     const w = lint.words;
     if (lint.pass && w >= TARGET_RANGE[0] && w <= TARGET_RANGE[1]) {
       return { opener: draft, personalization_hook: painPhrase, workflow_gap: gap, evidence_terms, attempts, lint, angle: angles[i] };
     }
   }
-  const fallback = templates[order[0]];
+  const fallback = humanize(templates[order[0]]);
   return { opener: fallback, personalization_hook: painPhrase, workflow_gap: gap, evidence_terms, attempts, lint: lintCopy(fallback, evidence_terms), angle: angles[order[0]] };
 }
 
