@@ -37,7 +37,8 @@ Most customization lives in `ensemble.config.json` at the repo root, with no cod
 | `fit.segmentBy` | Which split the playbook writes separate rules for: `employee_band` (default), `revenue_band`, `funding_stage`, `industry` or `fit_<key>` | `SEGMENT_DIM` in `src/lib/insights.ts`, the Playbook tab, and the opener brief |
 | `fit.matchOn` | Order for finding lookalikes of each new prospect, most important first. Empty = `function`, `seniority`, `icp`, `segmentBy`, fit dimensions, `industry` | `buildMix` in `src/lib/mix.ts`, the Clay endpoint (`mix_*` fields), `/api/playbook/mix`, and the Recipe card |
 | `qualification` | Optional list check, not a gate: employee and revenue ranges, funding stages, industries, title keywords, notes. Flags rows that slipped through | `qualify()` in `src/lib/qualify.ts`; returned by the Clay endpoint as `qualified` + `qualification_reasons` |
-| `verdicts` | Scale, Trap and Kill thresholds | `verdictFor` in `src/lib/metrics.ts` |
+| `verdicts` | Scale, Trap and Kill lines (% of sends): `scaleMeetingRate`, `trapReplyRate`, `trapMeetingRate`, `killReplyDropPts`, `killMeetingRate` (economic floor, null = off), `minSends` (wait before judging, 0 = off) | `verdictFor` in `src/lib/metrics.ts` |
+| `economics` | Deal value, close rate from a held meeting, show rate, cost per send, target return. Inputs only, kept so the lines can be recomputed | `recommendVerdicts` in `src/lib/economics.ts` (used by setup) |
 | `kpis` | `startFrom` (baseline or targets), the measured `baseline`, and their `targets` | Setup and reviews (written by the backfill step) |
 | `review` | Cadence, day and owner | Setup and the hand-off |
 
@@ -108,3 +109,28 @@ The playbook switches from booked meetings to held meetings once 30 meetings hav
 5. A winning ingredient that came mostly (70%+) from one rep is flagged as possibly the rep.
 
 It feeds the opener: the local templates prefer its angle and skip blocked ones, and the AI prompt gets the full recipe. The Clay endpoint returns `mix_matched_on`, `mix_sample`, `mix_use` and `mix_avoid`. Thresholds are constants at the top of `mix.ts`.
+
+## Verdict lines from economics
+
+Checked in order, first match wins (`verdictFor`, `src/lib/metrics.ts`):
+1. **Too early:** fewer than `minSends` sends.
+2. **Kill:** banned phrases in the opener and reply rate down more than `killReplyDropPts` points since launch.
+3. **Kill:** meeting rate under `killMeetingRate`, the break-even floor.
+4. **Scale:** meeting rate at or above `scaleMeetingRate`.
+5. **Trap:** reply rate at or above `trapReplyRate` while meeting rate is under `trapMeetingRate`.
+6. **Iterate:** everything else.
+
+`recommendVerdicts` (`src/lib/economics.ts`):
+- Value of a booked meeting = deal value × show rate × close rate from a held meeting.
+- Break-even = cost per send ÷ that value. This becomes the Kill line.
+- Scale = target return × break-even, and never below 1.25× their current meeting rate.
+- Trap reply line = 1.5× their current reply rate (at least 5%), or 7.5% with no baseline. Trap meeting line = Scale.
+- Min sends = enough to expect about 3 meetings at the Scale line, between 150 and 2,000.
+
+Worked example: a $12,000 deal, 75% show, 20% close, $2 a send, current meeting rate 0.8%.
+- A booked meeting is worth $1,800.
+- Break-even is 0.111% of sends, so that's the Kill line.
+- 3× return would be 0.33%. They already book 0.8%, so Scale goes to 1.0%.
+- Min sends is 300.
+
+Rates in the config are percentages of sends: `1.5` means 1.5%.

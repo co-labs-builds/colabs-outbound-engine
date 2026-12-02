@@ -26,7 +26,16 @@ export interface EnsembleConfig {
     excludeTitleKeywords: string[];
     notes: string;
   };
-  verdicts: { scaleMeetingRate: number; trapReplyRate: number; trapMeetingRate: number; killReplyDropPts: number };
+  verdicts: {
+    scaleMeetingRate: number;
+    trapReplyRate: number;
+    trapMeetingRate: number;
+    killReplyDropPts: number;
+    /** Economic floor: kill a campaign whose meeting rate (% of sends) stays under this. null = off. */
+    killMeetingRate: number | null;
+    /** No verdict but "too early" until a campaign has this many sends. 0 = judge from the first send. */
+    minSends: number;
+  };
   fit: {
     /** Dimension id the playbook segments by and the opener brief looks up (e.g. "employee_band", "industry", "fit_locations"). */
     segmentBy: string;
@@ -85,6 +94,8 @@ export const CONFIG: EnsembleConfig = {
     trapReplyRate: num(r?.verdicts?.trapReplyRate, 7.5),
     trapMeetingRate: num(r?.verdicts?.trapMeetingRate, 1.0),
     killReplyDropPts: num(r?.verdicts?.killReplyDropPts, 1.5),
+    killMeetingRate: typeof r?.verdicts?.killMeetingRate === "number" ? r.verdicts.killMeetingRate : null,
+    minSends: num(r?.verdicts?.minSends, 0),
   },
   fit: {
     segmentBy: typeof r?.fit?.segmentBy === "string" && r.fit.segmentBy.trim() ? r.fit.segmentBy.trim() : "employee_band",

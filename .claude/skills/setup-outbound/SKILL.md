@@ -179,7 +179,37 @@ Everything here goes into `ensemble.config.json` (see `references/customize.md`)
 1. **Campaign naming:** Show `Persona · Angle · Proof` with an example using their own personas. Options: "Adopt it going forward" (Recommended), "Keep ours, map it", "No convention yet".
 2. **Angles and proof to test first:** confirm 2–3 angles from the brand brief, and which asset from Round 1e pairs with each.
 3. **What counts as a win?** Options: "Meeting held" (Recommended), "Meeting booked", "Qualified positive reply". It should match what they're optimizing for in step 1.
-4. **Verdict thresholds:** show the defaults in one line (Scale at 1.5%+ of sends booking a meeting; Trap at 7.5%+ replies but under 1% booking). Options: keep (Recommended), adjust for their deal size. High-ticket, low-volume markets usually set Scale nearer 1.0%.
+
+### Round 3a2: Your Scale, Trap, Kill and Iterate rules
+Frame it: "Every campaign gets one of four verdicts, so you always know what to do next. The lines between them should come from your economics, not mine. A $50k deal can afford a far lower meeting rate than a $2k one."
+
+Explain the four in plain words first:
+- **Scale:** it books meetings at a rate worth putting more volume behind.
+- **Trap:** lots of replies, few meetings. People are curious but not buying, and it's the one teams scale by mistake.
+- **Kill:** it costs more than it earns, or it's going stale (clichés with replies falling week over week).
+- **Iterate:** in between. Change one ingredient and retest.
+
+Then ask: **How do you want to set the lines?** Options:
+- **"Recommend them from my economics" (Recommended).**
+- **"I'll tell you my own."**
+- **"Use the defaults for now":** Scale at 1.5% of sends booking a meeting; Trap at 7.5%+ replies with under 1% booking; Kill only on clichés with falling replies.
+
+**Recommend from economics.** Ask only what you don't already have from step 1 or the backfill:
+1. **First-year value of a new customer** (from step 1).
+2. **Close rate from a meeting that happened.** Options: under 10%, 10–25%, 25–40%, 40%+, or their exact number.
+3. **Show rate,** meaning booked meetings that actually happen. Use the backfill number if it exists. Otherwise offer "about 70%" as the default.
+4. **All-in cost per send.** Help them work it out: monthly cost of sending tools, data, domains and the people time spent on outbound, divided by sends per month. Under $0.50 is tools only, and $1–5 is typical once an SDR's time is in.
+5. **What return makes a campaign worth scaling?** Options: 3× its cost (Recommended), 2×, 5×.
+
+Compute with `recommendVerdicts` in `src/lib/economics.ts`, never by hand: `npx tsx -e "import {recommendVerdicts} from './src/lib/economics'; const r = recommendVerdicts({dealValueUsd: …, closeRateFromHeld: …, showRate: …, costPerSendUsd: …, targetReturn: …}, {replyRate: …, meetingRate: …}); for (const l of r.explain) console.log(l); console.log(JSON.stringify(r))"`. Pass the baseline when it exists, so Scale is never set below what they already do.
+
+Show them the explanation lines as they come back, the math in plain words, then ask "Use these lines?" Options: "Yes" (Recommended), "Adjust one", "Use the defaults". Sanity-check out loud:
+- If their current meeting rate is already under the Kill line, nearly every campaign will show Kill. Say so, check the cost per send, and offer to leave Kill off for the first 30 days while they fix the basics.
+- If Scale comes out far below 1%, that's normal for high-value deals. Say it, so a "Scale" at 0.4% doesn't look like a typo.
+
+**Their own lines.** Ask for each: Scale meeting rate, Trap reply rate, Trap meeting rate, an optional Kill floor, and the minimum sends before judging. Play them back in one sentence each.
+
+Write the result to `ensemble.config.json` → `verdicts` (`scaleMeetingRate`, `trapReplyRate`, `trapMeetingRate`, `killMeetingRate`, `minSends`), and the inputs to `economics` with `source` set to "recommended" or "custom". Remind them to revisit the lines at the quarterly review, or whenever price or cost per send changes.
 
 ### Round 3a+: The recipe for every new prospect
 Frame it: "This is where it gets smart. Before any draft, the engine looks at who the prospect is, say a VP of Sales at a 40-person Shopify brand. It finds past prospects who match, sees which mix of angle, proof, CTA, channels and timing booked held meetings with them, and blocks any mix that failed for people like them. If too few past prospects match exactly, it widens one step at a time, so it never acts on a handful of sends."

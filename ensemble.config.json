@@ -72,11 +72,23 @@
     "excludeTitleKeywords": [],
     "notes": ""
   },
+  "economics": {
+    "_about": "Your unit economics, used by setup to recommend the verdict lines. Optional; the app doesn't read these directly.",
+    "dealValueUsd": null,
+    "closeRateFromHeld": null,
+    "showRate": null,
+    "costPerSendUsd": null,
+    "targetReturn": 3,
+    "source": ""
+  },
   "verdicts": {
+    "_about": "Scale, Trap, Kill and Iterate lines, as % of sends. Rates are % of sends (1.5 = 1.5%). Set them yourself, or let setup recommend them from the economics block. killMeetingRate null = no economic floor; minSends 0 = judge from the first send.",
     "scaleMeetingRate": 1.5,
     "trapReplyRate": 7.5,
     "trapMeetingRate": 1.0,
-    "killReplyDropPts": 1.5
+    "killReplyDropPts": 1.5,
+    "killMeetingRate": null,
+    "minSends": 0
   },
   "kpis": {
     "startFrom": "baseline",
