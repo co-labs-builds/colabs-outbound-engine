@@ -1,5 +1,5 @@
 {
-  "name": "ensemble-outbound",
+  "name": "colabs-outbound-engine",
   "version": "0.1.0",
   "private": true,
   "scripts": {

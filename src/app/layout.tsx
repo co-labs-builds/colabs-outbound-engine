@@ -3,7 +3,7 @@ import "./globals.css";
 import Preloader from "@/components/Preloader";
 
 export const metadata: Metadata = {
-  title: "Ensemble · Outbound Experiment Analyzer",
+  title: "Colabs Outbound Engine",
   description: "Internal outbound experiment analyzer and pre-send enrichment engine.",
 };
 

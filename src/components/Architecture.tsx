@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Bot, Braces, Clock, Database, Download, FileSpreadsheet, Globe, Network, Sheet, Sparkles, Webhook } from "lucide-react";
-import workflow from "../../n8n/ensemble-outbound-experiment-analyzer-v1.json";
+import workflow from "../../n8n/colabs-outbound-engine-v1.json";
 import { Badge, Card, JsonView, cx } from "./ui";
 
 interface WfNode {
@@ -73,7 +73,7 @@ export default function Architecture() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "ensemble-outbound-experiment-analyzer-v1.json";
+    a.download = "colabs-outbound-engine-v1.json";
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -81,7 +81,7 @@ export default function Architecture() {
   return (
     <div className="space-y-5">
       <Card
-        title="n8n pipeline · Ensemble Outbound Experiment Analyzer v1"
+        title="n8n pipeline · Colabs Outbound Engine Experiment Analyzer v1"
         icon={<Network size={14} />}
         right={
           <button onClick={download} className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[12px] font-medium text-bg hover:opacity-90">

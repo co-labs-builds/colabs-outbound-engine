@@ -11,7 +11,7 @@ Use a clearly fake domain, so the test is easy to find and remove later. Swap in
 ```bash
 B=BASE; K=KEY; E=test.prospect@ensemble-test.example; C="Founder · Headcount cost · Case study"
 curl -s -X POST "$B/api/events/email_sent?key=$K" -H 'content-type: application/json' \
-  -d "{\"email\":\"$E\",\"domain\":\"ensemble-test.example\",\"name\":\"Test Prospect\",\"title\":\"Founder\",\"company\":\"Ensemble Test Co\",\"campaign_name\":\"$C\",\"message_id\":\"test-send-1\",\"subject\":\"hiring your first SDR\",\"body\":\"You're hiring a first SDR. What would it be worth to get pipeline without the hire?\"}"
+  -d "{\"email\":\"$E\",\"domain\":\"ensemble-test.example\",\"name\":\"Test Prospect\",\"title\":\"Founder\",\"company\":\"Colabs Test Co\",\"campaign_name\":\"$C\",\"message_id\":\"test-send-1\",\"subject\":\"hiring your first SDR\",\"body\":\"You're hiring a first SDR. What would it be worth to get pipeline without the hire?\"}"
 curl -s -X POST "$B/api/events/email_replied?key=$K" -H 'content-type: application/json' \
   -d "{\"email\":\"$E\",\"in_reply_to\":\"test-send-1\",\"message_id\":\"test-reply-1\",\"body\":\"Happy to chat, send me a link for next week.\"}"
 curl -s -X POST "$B/api/events/meeting_booked?key=$K" -H 'content-type: application/json' \

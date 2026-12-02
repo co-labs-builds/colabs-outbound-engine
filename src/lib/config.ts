@@ -6,7 +6,7 @@ import raw from "../../ensemble.config.json";
 
 type Range = { min: number | null; max: number | null };
 
-export interface EnsembleConfig {
+export interface EngineConfig {
   writing: {
     voice: string;
     wordLimit: number;
@@ -69,7 +69,7 @@ const range = (v: any): Range => ({ min: typeof v?.min === "number" ? v.min : nu
 const tells = r?.writing?.aiTells ?? {};
 const on = (k: AiTellId) => tells[k] !== false;
 
-export const CONFIG: EnsembleConfig = {
+export const CONFIG: EngineConfig = {
   writing: {
     voice: typeof r?.writing?.voice === "string" && r.writing.voice.trim() ? r.writing.voice.trim() : "Plain, direct, peer to peer. Short sentences.",
     wordLimit: num(r?.writing?.wordLimit, 75),

@@ -112,7 +112,7 @@ export default function Page() {
           <div className="flex items-center gap-3">
             <div role="img" aria-label="co.labs" className="ensemble-mark h-7 w-6 bg-ink" />
             <div>
-              <div className="text-[13.5px] font-semibold leading-tight text-ink">Ensemble · Outbound Experiment Analyzer</div>
+              <div className="text-[13.5px] font-semibold leading-tight text-ink">Colabs Outbound Engine</div>
               <div className="text-[11px] text-faint">{isLive ? `Live · ${status?.db?.backend === "postgres" ? "database" : "local store"}${live.fetchedAt ? ` · synced ${new Date(live.fetchedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : ""}` : "Demo · synthetic data"}</div>
             </div>
           </div>

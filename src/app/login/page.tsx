@@ -14,7 +14,7 @@ export default function Login() {
   return (
     <div className="flex min-h-screen items-center justify-center p-6">
       <form onSubmit={submit} className="w-full max-w-sm space-y-3 rounded-xl border border-line bg-panel p-6">
-        <div className="text-[14px] font-semibold text-ink">Ensemble · Outbound Experiment Analyzer</div>
+        <div className="text-[14px] font-semibold text-ink">Colabs Outbound Engine</div>
         <p className="text-[12.5px] text-dim">Enter the access code to continue.</p>
         <input type="password" value={code} onChange={(e) => setCode(e.target.value)} autoFocus className="w-full rounded-lg border border-line bg-sunk px-3 py-2 text-[13px] text-ink outline-none focus:border-accent/50" />
         {err && <div className="text-[12px] text-bad">{err}</div>}

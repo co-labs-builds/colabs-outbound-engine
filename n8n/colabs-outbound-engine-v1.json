@@ -1,5 +1,5 @@
 {
-  "name": "Ensemble · Outbound Experiment Analyzer v1",
+  "name": "Colabs Outbound Engine · Experiment Analyzer v1",
   "nodes": [
     {
       "id": "7a0ada26-b242-4116-8540-78fb01a49cf9",
@@ -65,7 +65,7 @@
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "REPLACE_ME",
-          "name": "Google Sheets · Ensemble"
+          "name": "Google Sheets · Colabs"
         }
       },
       "parameters": {
@@ -154,7 +154,7 @@
       "credentials": {
         "openAiApi": {
           "id": "REPLACE_ME",
-          "name": "OpenAI · Ensemble"
+          "name": "OpenAI · Colabs"
         }
       },
       "parameters": {
@@ -208,7 +208,7 @@
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "REPLACE_ME",
-          "name": "Google Sheets · Ensemble"
+          "name": "Google Sheets · Colabs"
         }
       },
       "parameters": {
@@ -293,7 +293,7 @@
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "REPLACE_ME",
-          "name": "Google Sheets · Ensemble"
+          "name": "Google Sheets · Colabs"
         }
       },
       "parameters": {
@@ -345,7 +345,7 @@
       "credentials": {
         "hubspotAppToken": {
           "id": "REPLACE_ME",
-          "name": "HubSpot · Ensemble private app"
+          "name": "HubSpot · Colabs private app"
         }
       },
       "parameters": {

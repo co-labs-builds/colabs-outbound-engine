@@ -1,7 +1,7 @@
 /**
  * Minimal HubSpot client (private app token). Required scopes:
  *   crm.objects.contacts.read, crm.objects.contacts.write,
- *   crm.schemas.contacts.write (only for "Install Ensemble properties"),
+ *   crm.schemas.contacts.write (only for "Install Colabs properties"),
  *   sales-email-read (to read sent emails and reply bodies),
  *   crm.objects.companies.read (firmographics for Insights).
  */
@@ -63,39 +63,39 @@ const yesNo = [
 const intents = ["positive_meeting", "interested_send_workflows", "referral_redirect", "objection_have_agency", "objection_timing", "not_interested", "auto_reply"];
 
 export const ENSEMBLE_PROPERTIES = [
-  { name: "ensemble_experiment_id", label: "Ensemble · Experiment ID", type: "string", fieldType: "text" },
-  { name: "ensemble_experiment_name", label: "Ensemble · Experiment name", type: "string", fieldType: "text" },
-  { name: "ensemble_message_variant", label: "Ensemble · Message variant", type: "string", fieldType: "text" },
-  { name: "ensemble_icp_segment", label: "Ensemble · ICP segment", type: "string", fieldType: "text" },
-  { name: "ensemble_sent_at", label: "Ensemble · First sent at", type: "datetime", fieldType: "date" },
-  { name: "ensemble_meeting_booked", label: "Ensemble · Meeting booked", type: "bool", fieldType: "booleancheckbox", options: yesNo },
-  { name: "ensemble_last_reply_intent", label: "Ensemble · Last reply intent", type: "enumeration", fieldType: "select", options: intents.map((v, i) => ({ label: v, value: v, displayOrder: i })) },
-  { name: "ensemble_objection_theme", label: "Ensemble · Objection theme", type: "string", fieldType: "text" },
-  { name: "ensemble_winning_angle", label: "Ensemble · Winning angle", type: "string", fieldType: "text" },
-  { name: "ensemble_next_action", label: "Ensemble · Next action", type: "string", fieldType: "text" },
-  { name: "ensemble_classifier_confidence", label: "Ensemble · Classifier confidence", type: "number", fieldType: "number" },
-  { name: "ensemble_canonical_key", label: "Ensemble · Canonical dedupe key", type: "string", fieldType: "text" },
-  { name: "ensemble_linkedin_slug", label: "Ensemble · LinkedIn slug", type: "string", fieldType: "text" },
-  { name: "ensemble_opener", label: "Ensemble · Opener", type: "string", fieldType: "textarea" },
-  { name: "ensemble_opener_word_count", label: "Ensemble · Opener word count", type: "number", fieldType: "number" },
-  { name: "ensemble_lint_pass", label: "Ensemble · Opener passed linter", type: "bool", fieldType: "booleancheckbox", options: yesNo },
-  { name: "ensemble_detected_stack", label: "Ensemble · Detected stack", type: "string", fieldType: "text" },
-  { name: "ensemble_research_confidence", label: "Ensemble · Research confidence", type: "string", fieldType: "text" },
-  { name: "ensemble_employee_band", label: "Ensemble · Employee band", type: "string", fieldType: "text" },
-  { name: "ensemble_revenue_band", label: "Ensemble · Revenue band", type: "string", fieldType: "text" },
-  { name: "ensemble_funding_stage", label: "Ensemble · Funding stage", type: "string", fieldType: "text" },
-  { name: "ensemble_industry_group", label: "Ensemble · Industry group", type: "string", fieldType: "text" },
-  { name: "ensemble_last_send_framework", label: "Ensemble · Last send framework", type: "string", fieldType: "text" },
-  { name: "ensemble_last_send_angle", label: "Ensemble · Last send angle", type: "string", fieldType: "text" },
-  { name: "ensemble_attachment_pain", label: "Ensemble · Attachment speaks to", type: "string", fieldType: "text" },
-  { name: "ensemble_hours_to_reply", label: "Ensemble · Hours to reply", type: "number", fieldType: "number" },
-  { name: "ensemble_reply_sentiment", label: "Ensemble · Reply sentiment", type: "string", fieldType: "text" },
+  { name: "ensemble_experiment_id", label: "Colabs · Experiment ID", type: "string", fieldType: "text" },
+  { name: "ensemble_experiment_name", label: "Colabs · Experiment name", type: "string", fieldType: "text" },
+  { name: "ensemble_message_variant", label: "Colabs · Message variant", type: "string", fieldType: "text" },
+  { name: "ensemble_icp_segment", label: "Colabs · ICP segment", type: "string", fieldType: "text" },
+  { name: "ensemble_sent_at", label: "Colabs · First sent at", type: "datetime", fieldType: "date" },
+  { name: "ensemble_meeting_booked", label: "Colabs · Meeting booked", type: "bool", fieldType: "booleancheckbox", options: yesNo },
+  { name: "ensemble_last_reply_intent", label: "Colabs · Last reply intent", type: "enumeration", fieldType: "select", options: intents.map((v, i) => ({ label: v, value: v, displayOrder: i })) },
+  { name: "ensemble_objection_theme", label: "Colabs · Objection theme", type: "string", fieldType: "text" },
+  { name: "ensemble_winning_angle", label: "Colabs · Winning angle", type: "string", fieldType: "text" },
+  { name: "ensemble_next_action", label: "Colabs · Next action", type: "string", fieldType: "text" },
+  { name: "ensemble_classifier_confidence", label: "Colabs · Classifier confidence", type: "number", fieldType: "number" },
+  { name: "ensemble_canonical_key", label: "Colabs · Canonical dedupe key", type: "string", fieldType: "text" },
+  { name: "ensemble_linkedin_slug", label: "Colabs · LinkedIn slug", type: "string", fieldType: "text" },
+  { name: "ensemble_opener", label: "Colabs · Opener", type: "string", fieldType: "textarea" },
+  { name: "ensemble_opener_word_count", label: "Colabs · Opener word count", type: "number", fieldType: "number" },
+  { name: "ensemble_lint_pass", label: "Colabs · Opener passed linter", type: "bool", fieldType: "booleancheckbox", options: yesNo },
+  { name: "ensemble_detected_stack", label: "Colabs · Detected stack", type: "string", fieldType: "text" },
+  { name: "ensemble_research_confidence", label: "Colabs · Research confidence", type: "string", fieldType: "text" },
+  { name: "ensemble_employee_band", label: "Colabs · Employee band", type: "string", fieldType: "text" },
+  { name: "ensemble_revenue_band", label: "Colabs · Revenue band", type: "string", fieldType: "text" },
+  { name: "ensemble_funding_stage", label: "Colabs · Funding stage", type: "string", fieldType: "text" },
+  { name: "ensemble_industry_group", label: "Colabs · Industry group", type: "string", fieldType: "text" },
+  { name: "ensemble_last_send_framework", label: "Colabs · Last send framework", type: "string", fieldType: "text" },
+  { name: "ensemble_last_send_angle", label: "Colabs · Last send angle", type: "string", fieldType: "text" },
+  { name: "ensemble_attachment_pain", label: "Colabs · Attachment speaks to", type: "string", fieldType: "text" },
+  { name: "ensemble_hours_to_reply", label: "Colabs · Hours to reply", type: "number", fieldType: "number" },
+  { name: "ensemble_reply_sentiment", label: "Colabs · Reply sentiment", type: "string", fieldType: "text" },
 ] as const;
 
 export async function installProperties() {
   const results: { name: string; status: "created" | "exists" | "error"; message?: string }[] = [];
   try {
-    await hs("/crm/v3/properties/contacts/groups", { method: "POST", body: JSON.stringify({ name: "ensemble", label: "Ensemble outbound experiments", displayOrder: -1 }) });
+    await hs("/crm/v3/properties/contacts/groups", { method: "POST", body: JSON.stringify({ name: "ensemble", label: "Colabs outbound experiments", displayOrder: -1 }) });
   } catch (e) {
     if (!(e instanceof HubSpotError && e.status === 409)) throw e;
   }
@@ -126,7 +126,7 @@ const CONTACT_PROPS = [
   ...ENSEMBLE_PROPERTIES.map((p) => p.name),
 ];
 
-/** Every contact enrolled in an Ensemble experiment (search API caps at 10,000). */
+/** Every contact enrolled in an outbound experiment (search API caps at 10,000). */
 export async function fetchExperimentContacts(max = 5000): Promise<HsObject[]> {
   const out: HsObject[] = [];
   let after: string | undefined;

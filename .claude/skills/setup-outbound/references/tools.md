@@ -112,4 +112,4 @@ Event types: email_sent, email_opened, email_clicked, email_replied, email_bounc
 - **Gong / Zoom / Grain:** Post the finished call as `call_transcript`, with the prospect's email and the transcript text. If the tool gives speaker turns, pass `segments` as `[{speaker, email, prospect, text}]`, so only the prospect's words are mined.
 - **Attio / Salesforce writeback:** There's no built-in writeback. Read `GET BASE/api/live/replies` from the relay and update the CRM with the classification and next action. Or offer to write a writeback route modeled on `src/app/api/live/writeback/route.ts`.
 
-For n8n, offer to generate an importable workflow in `n8n/` (Webhook node → Set node mapping the fields above → HTTP Request node). Use `n8n/ensemble-outbound-experiment-analyzer-v1.json` as a reference for node shapes.
+For n8n, offer to generate an importable workflow in `n8n/` (Webhook node → Set node mapping the fields above → HTTP Request node). Use `n8n/colabs-outbound-engine-v1.json` as a reference for node shapes.

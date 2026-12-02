@@ -1,4 +1,4 @@
-// Generates n8n/ensemble-outbound-experiment-analyzer-v1.json
+// Generates n8n/colabs-outbound-engine-v1.json
 // Run: node scripts/build-n8n.mjs
 import { writeFileSync, mkdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -251,7 +251,7 @@ const sheetRef = (sheet) => ({
   documentId: { __rl: true, mode: "id", value: SHEET_ID },
   sheetName: { __rl: true, mode: "name", value: sheet },
 });
-const gsCred = { googleSheetsOAuth2Api: { id: "REPLACE_ME", name: "Google Sheets · Ensemble" } };
+const gsCred = { googleSheetsOAuth2Api: { id: "REPLACE_ME", name: "Google Sheets · Colabs" } };
 
 const nodes = [
   { name: "Daily 7:30 AM", type: "n8n-nodes-base.scheduleTrigger", typeVersion: 1.2, position: [0, 0], parameters: { rule: { interval: [{ field: "cronExpression", expression: "30 7 * * *" }] } } },
@@ -269,7 +269,7 @@ const nodes = [
     maxTries: 2,
     parameters: { promptType: "define", text: userPrompt, hasOutputParser: true, options: { systemMessage, maxIterations: 3, batching: { batchSize: 5, delayBetweenBatches: 500 } } },
   },
-  { name: "OpenAI Chat Model", type: "@n8n/n8n-nodes-langchain.lmChatOpenAi", typeVersion: 1.2, position: [1140, 340], credentials: { openAiApi: { id: "REPLACE_ME", name: "OpenAI · Ensemble" } }, parameters: { model: { __rl: true, mode: "list", value: "gpt-4o-mini" }, options: { temperature: 0.3, maxTokens: 600 } } },
+  { name: "OpenAI Chat Model", type: "@n8n/n8n-nodes-langchain.lmChatOpenAi", typeVersion: 1.2, position: [1140, 340], credentials: { openAiApi: { id: "REPLACE_ME", name: "OpenAI · Colabs" } }, parameters: { model: { __rl: true, mode: "list", value: "gpt-4o-mini" }, options: { temperature: 0.3, maxTokens: 600 } } },
   { name: "Structured Output Parser", type: "@n8n/n8n-nodes-langchain.outputParserStructured", typeVersion: 1.3, position: [1300, 340], parameters: { schemaType: "manual", inputSchema: JSON.stringify(outputSchema, null, 2) } },
   { name: "Guardrail Lint", type: "n8n-nodes-base.code", typeVersion: 2, position: [1480, 110], parameters: { jsCode: lintJs } },
   {
@@ -311,7 +311,7 @@ const nodes = [
     typeVersion: 4.2,
     position: [2020, 360],
     onError: "continueRegularOutput",
-    credentials: { hubspotAppToken: { id: "REPLACE_ME", name: "HubSpot · Ensemble private app" } },
+    credentials: { hubspotAppToken: { id: "REPLACE_ME", name: "HubSpot · Colabs private app" } },
     parameters: {
       method: "PATCH",
       url: "=https://api.hubapi.com/crm/v3/objects/contacts/{{ $json.hubspot_contact_id }}",
@@ -343,7 +343,7 @@ const connections = {
 };
 
 const workflow = {
-  name: "Ensemble · Outbound Experiment Analyzer v1",
+  name: "Colabs Outbound Engine · Experiment Analyzer v1",
   nodes,
   connections,
   pinData: {},
@@ -354,5 +354,5 @@ const workflow = {
 };
 
 mkdirSync("n8n", { recursive: true });
-writeFileSync("n8n/ensemble-outbound-experiment-analyzer-v1.json", JSON.stringify(workflow, null, 2));
+writeFileSync("n8n/colabs-outbound-engine-v1.json", JSON.stringify(workflow, null, 2));
 console.log(`wrote ${nodes.length} nodes`);

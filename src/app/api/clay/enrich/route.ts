@@ -1,5 +1,5 @@
 /**
- * Clay → Ensemble enrichment endpoint.
+ * Clay → Colabs Outbound Engine enrichment endpoint.
  *
  * Point a Clay "HTTP API" column here (POST, header x-ensemble-key). Send the job-post
  * URL (or raw HTML) plus identity columns; map the flat JSON response back into

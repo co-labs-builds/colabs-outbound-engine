@@ -196,9 +196,9 @@ function HubSpotCard({ status, refresh, onGoLive }: { status: ConnStatus; refres
         {status.hubspot.connected && (
           <div className="space-y-3 border-t border-line pt-4">
             <div>
-              <div className="font-medium text-ink">Install Ensemble properties</div>
+              <div className="font-medium text-ink">Install Colabs properties</div>
               <p className="mt-1 leading-relaxed text-dim">
-                Adds an &quot;Ensemble outbound experiments&quot; group with 27 contact properties (<code className="font-mono text-[11px]">ensemble_experiment_id</code>, <code className="font-mono text-[11px]">ensemble_message_variant</code>, <code className="font-mono text-[11px]">ensemble_last_reply_intent</code>…). Safe to re-run; existing properties are left alone.
+                Adds an &quot;Colabs outbound experiments&quot; group with 27 contact properties (<code className="font-mono text-[11px]">ensemble_experiment_id</code>, <code className="font-mono text-[11px]">ensemble_message_variant</code>, <code className="font-mono text-[11px]">ensemble_last_reply_intent</code>…). Safe to re-run; existing properties are left alone.
               </p>
             </div>
             <button onClick={runInstall} disabled={install.busy} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-[12px] text-ink hover:bg-sunk disabled:opacity-40">

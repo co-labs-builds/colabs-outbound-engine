@@ -1,5 +1,5 @@
 /**
- * Ensemble Pre-Send Enrichment Engine — deterministic local synthesis.
+ * Colabs Outbound Engine pre-send enrichment — deterministic local synthesis.
  *
  * Everything here runs in the browser or on the server with zero API keys.
  * The same logic is mirrored in the n8n Code nodes so the demo and the
@@ -406,7 +406,7 @@ export interface ProspectContext {
 /** What an unguarded "write a personalized opener" Clay prompt tends to produce. */
 export function standardClayOutput(sig: StructuredSignals, p: ProspectContext): string {
   const stack = sig.detected_stack.slice(0, 2).join(" and ") || "your tech stack";
-  return `Hi ${p.firstName}, I hope this finds you well! I saw your posting for a ${sig.role_title} at ${p.company} and I was curious to learn more about how your team is thinking about growth this year. I just wanted to reach out with a quick note because at Ensemble we help amazing companies like yours revolutionize their go-to-market motion. Our approach has been a total game changer for teams using ${stack}, and we leverage cutting-edge AI to drive synergy across sales and marketing. Would you be open to a quick 15-minute call so I could pick your brain? Or would next week work better? Looking forward to connecting!`;
+  return `Hi ${p.firstName}, I hope this finds you well! I saw your posting for a ${sig.role_title} at ${p.company} and I was curious to learn more about how your team is thinking about growth this year. I just wanted to reach out with a quick note because at our agency we help amazing companies like yours revolutionize their go-to-market motion. Our approach has been a total game changer for teams using ${stack}, and we leverage cutting-edge AI to drive synergy across sales and marketing. Would you be open to a quick 15-minute call so I could pick your brain? Or would next week work better? Looking forward to connecting!`;
 }
 
 function pick<T>(arr: T[], seed: string, salt = ""): T {

@@ -1,5 +1,5 @@
 /**
- * Composio as the one place Ensemble connects your tools (REST v3.1, x-api-key).
+ * Composio as the one place the engine connects your tools (REST v3.1, x-api-key).
  *
  * Coverage, checked against Composio's toolkit pages on 2026-11-28:
  *   push  (trigger → our webhook): Fathom (webhook), Fireflies (polled by Composio)
